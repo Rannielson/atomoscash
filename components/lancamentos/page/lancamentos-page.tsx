@@ -32,6 +32,7 @@ import type {
 	LancamentoItem,
 	SelectOption,
 } from "../types";
+import type { ChartOfAccountTreeItem } from "@/lib/api/chart-of-accounts";
 
 interface LancamentosPageProps {
 	currentUserId: string;
@@ -41,9 +42,11 @@ interface LancamentosPageProps {
 	defaultPagadorId: string | null;
 	contaOptions: SelectOption[];
 	cartaoOptions: SelectOption[];
-	categoriaOptions: SelectOption[];
+	chartOfAccountOptions: SelectOption[];
+	chartOfAccountsTree?: ChartOfAccountTreeItem[];
+	costCenterOptions?: SelectOption[];
 	pagadorFilterOptions: LancamentoFilterOption[];
-	categoriaFilterOptions: LancamentoFilterOption[];
+	chartOfAccountFilterOptions: LancamentoFilterOption[];
 	contaCartaoFilterOptions: ContaCartaoFilterOption[];
 	selectedPeriod: string;
 	estabelecimentos: string[];
@@ -52,13 +55,17 @@ interface LancamentosPageProps {
 	defaultPaymentMethod?: string | null;
 	lockCartaoSelection?: boolean;
 	lockPaymentMethod?: boolean;
+	/** Tenant/company ID para busca Hinova (sinistros) */
+	tenantId?: string | null;
+	/** Mapeamento cooperativa -> costCenterId */
+	cooperativaCostCenterMap?: Record<string, string>;
 	// Opções específicas para o dialog de importação (quando visualizando dados de outro usuário)
 	importPagadorOptions?: SelectOption[];
 	importSplitPagadorOptions?: SelectOption[];
 	importDefaultPagadorId?: string | null;
 	importContaOptions?: SelectOption[];
 	importCartaoOptions?: SelectOption[];
-	importCategoriaOptions?: SelectOption[];
+	importChartOfAccountOptions?: SelectOption[];
 }
 
 export function LancamentosPage({
@@ -69,9 +76,11 @@ export function LancamentosPage({
 	defaultPagadorId,
 	contaOptions,
 	cartaoOptions,
-	categoriaOptions,
+	chartOfAccountOptions,
+	chartOfAccountsTree,
+	costCenterOptions = [],
 	pagadorFilterOptions,
-	categoriaFilterOptions,
+	chartOfAccountFilterOptions,
 	contaCartaoFilterOptions,
 	selectedPeriod,
 	estabelecimentos,
@@ -80,12 +89,14 @@ export function LancamentosPage({
 	defaultPaymentMethod,
 	lockCartaoSelection,
 	lockPaymentMethod,
+	tenantId,
+	cooperativaCostCenterMap,
 	importPagadorOptions,
 	importSplitPagadorOptions,
 	importDefaultPagadorId,
 	importContaOptions,
 	importCartaoOptions,
-	importCategoriaOptions,
+	importChartOfAccountOptions,
 }: LancamentosPageProps) {
 	const [selectedLancamento, setSelectedLancamento] =
 		useState<LancamentoItem | null>(null);
@@ -110,7 +121,7 @@ export function LancamentosPage({
 	const [pendingEditData, setPendingEditData] = useState<{
 		id: string;
 		name: string;
-		categoriaId: string | undefined;
+		chartOfAccountId: string | undefined;
 		note: string;
 		pagadorId: string | undefined;
 		contaId: string | undefined;
@@ -225,7 +236,7 @@ export function LancamentosPage({
 		(data: {
 			id: string;
 			name: string;
-			categoriaId: string | undefined;
+			chartOfAccountId: string | undefined;
 			note: string;
 			pagadorId: string | undefined;
 			contaId: string | undefined;
@@ -258,7 +269,7 @@ export function LancamentosPage({
 				id: pendingEditData.id,
 				scope,
 				name: pendingEditData.name,
-				categoriaId: pendingEditData.categoriaId,
+				chartOfAccountId: pendingEditData.chartOfAccountId,
 				note: pendingEditData.note,
 				pagadorId: pendingEditData.pagadorId,
 				contaId: pendingEditData.contaId,
@@ -378,7 +389,7 @@ export function LancamentosPage({
 				data={lancamentos}
 				currentUserId={currentUserId}
 				pagadorFilterOptions={pagadorFilterOptions}
-				categoriaFilterOptions={categoriaFilterOptions}
+				chartOfAccountFilterOptions={chartOfAccountFilterOptions}
 				contaCartaoFilterOptions={contaCartaoFilterOptions}
 				selectedPeriod={selectedPeriod}
 				onCreate={allowCreate ? handleCreate : undefined}
@@ -406,7 +417,9 @@ export function LancamentosPage({
 					defaultPagadorId={defaultPagadorId}
 					contaOptions={contaOptions}
 					cartaoOptions={cartaoOptions}
-					categoriaOptions={categoriaOptions}
+					chartOfAccountOptions={chartOfAccountOptions}
+					chartOfAccountsTree={chartOfAccountsTree}
+					costCenterOptions={costCenterOptions}
 					estabelecimentos={estabelecimentos}
 					defaultPeriod={selectedPeriod}
 					defaultCartaoId={defaultCartaoId}
@@ -414,6 +427,8 @@ export function LancamentosPage({
 					lockCartaoSelection={lockCartaoSelection}
 					lockPaymentMethod={lockPaymentMethod}
 					defaultTransactionType={transactionTypeForCreate ?? undefined}
+					tenantId={tenantId}
+					cooperativaCostCenterMap={cooperativaCostCenterMap}
 				/>
 			) : null}
 
@@ -431,10 +446,14 @@ export function LancamentosPage({
 				defaultPagadorId={defaultPagadorId}
 				contaOptions={contaOptions}
 				cartaoOptions={cartaoOptions}
-				categoriaOptions={categoriaOptions}
+				chartOfAccountOptions={chartOfAccountOptions}
+				chartOfAccountsTree={chartOfAccountsTree}
+				costCenterOptions={costCenterOptions}
 				estabelecimentos={estabelecimentos}
 				lancamento={lancamentoToCopy ?? undefined}
 				defaultPeriod={selectedPeriod}
+				tenantId={tenantId}
+				cooperativaCostCenterMap={cooperativaCostCenterMap}
 			/>
 
 			<LancamentoDialog
@@ -451,11 +470,15 @@ export function LancamentosPage({
 				defaultPagadorId={importDefaultPagadorId ?? defaultPagadorId}
 				contaOptions={importContaOptions ?? contaOptions}
 				cartaoOptions={importCartaoOptions ?? cartaoOptions}
-				categoriaOptions={importCategoriaOptions ?? categoriaOptions}
+				chartOfAccountOptions={importChartOfAccountOptions ?? chartOfAccountOptions}
+				chartOfAccountsTree={chartOfAccountsTree}
+				costCenterOptions={costCenterOptions}
 				estabelecimentos={estabelecimentos}
 				lancamento={lancamentoToImport ?? undefined}
 				defaultPeriod={selectedPeriod}
 				isImporting={true}
+				tenantId={tenantId}
+				cooperativaCostCenterMap={cooperativaCostCenterMap}
 			/>
 
 			<BulkImportDialog
@@ -465,7 +488,7 @@ export function LancamentosPage({
 				pagadorOptions={importPagadorOptions ?? pagadorOptions}
 				contaOptions={importContaOptions ?? contaOptions}
 				cartaoOptions={importCartaoOptions ?? cartaoOptions}
-				categoriaOptions={importCategoriaOptions ?? categoriaOptions}
+				chartOfAccountOptions={importChartOfAccountOptions ?? chartOfAccountOptions}
 				defaultPagadorId={importDefaultPagadorId ?? defaultPagadorId}
 			/>
 
@@ -478,11 +501,15 @@ export function LancamentosPage({
 				defaultPagadorId={defaultPagadorId}
 				contaOptions={contaOptions}
 				cartaoOptions={cartaoOptions}
-				categoriaOptions={categoriaOptions}
+				chartOfAccountOptions={chartOfAccountOptions}
+				chartOfAccountsTree={chartOfAccountsTree}
+				costCenterOptions={costCenterOptions}
 				estabelecimentos={estabelecimentos}
 				lancamento={selectedLancamento ?? undefined}
 				defaultPeriod={selectedPeriod}
 				onBulkEditRequest={handleBulkEditRequest}
+				tenantId={tenantId}
+				cooperativaCostCenterMap={cooperativaCostCenterMap}
 			/>
 
 			<LancamentoDetailsDialog
@@ -558,7 +585,7 @@ export function LancamentosPage({
 					pagadorOptions={pagadorOptions}
 					contaOptions={contaOptions}
 					cartaoOptions={cartaoOptions}
-					categoriaOptions={categoriaOptions}
+					chartOfAccountOptions={chartOfAccountOptions}
 					estabelecimentos={estabelecimentos}
 					selectedPeriod={selectedPeriod}
 					defaultPagadorId={defaultPagadorId}
@@ -587,7 +614,7 @@ export function LancamentosPage({
 					onOpenChange={setAnticipateOpen}
 					seriesId={selectedForAnticipation.seriesId!}
 					lancamentoName={selectedForAnticipation.name}
-					categorias={categoriaOptions.map((c) => ({
+					categorias={chartOfAccountOptions.map((c) => ({
 						id: c.value,
 						name: c.label,
 						icon: c.icon ?? null,

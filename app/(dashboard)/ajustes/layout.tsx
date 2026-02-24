@@ -2,7 +2,7 @@ import { RiSettings2Line } from "@remixicon/react";
 import PageDescription from "@/components/page-description";
 
 export const metadata = {
-	title: "Ajustes | OpenMonetis",
+	title: "Ajustes | ÁtomosCash",
 };
 
 export default function RootLayout({

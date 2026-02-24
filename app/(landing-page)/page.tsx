@@ -263,27 +263,33 @@ export default async function Page() {
 						</div>
 
 						<div className="flex flex-col sm:flex-row gap-3 mt-2 w-full sm:w-auto px-4 sm:px-0">
-							<Link
-								href="https://github.com/felipegcoutinho/openmonetis"
-								target="_blank"
-								className="w-full sm:w-auto"
-							>
+							<Link href="/signup" className="w-full sm:w-auto">
 								<Button size="lg" className="gap-2 w-full sm:w-auto">
-									<RiGithubFill size={18} />
-									Baixar no GitHub
+									Começar grátis
+									<RiArrowRightSLine size={18} />
 								</Button>
 							</Link>
-							<Link
-								href="https://github.com/felipegcoutinho/openmonetis#readme"
-								target="_blank"
-								className="w-full sm:w-auto"
-							>
+							<Link href="/login" className="w-full sm:w-auto">
 								<Button
 									size="lg"
 									variant="outline"
-									className="w-full sm:w-auto gap-2"
+									className="w-full sm:w-auto"
 								>
-									Ver Documentação
+									Já tenho conta
+								</Button>
+							</Link>
+							<Link
+								href="https://github.com/felipegcoutinho/openmonetis"
+								target="_blank"
+								className="w-full sm:w-auto hidden sm:flex"
+							>
+								<Button
+									size="lg"
+									variant="ghost"
+									className="gap-2 w-full sm:w-auto"
+								>
+									<RiGithubFill size={18} />
+									GitHub
 								</Button>
 							</Link>
 						</div>
@@ -356,7 +362,7 @@ export default async function Page() {
 							<div>
 								<Image
 									src="/dashboard-preview-light.png"
-									alt="openmonetis Dashboard Preview"
+									alt="ÁtomosCash Dashboard Preview"
 									width={1920}
 									height={1080}
 									className="w-full h-auto dark:hidden"
@@ -364,7 +370,7 @@ export default async function Page() {
 								/>
 								<Image
 									src="/dashboard-preview-dark.png"
-									alt="openmonetis Dashboard Preview"
+									alt="ÁtomosCash Dashboard Preview"
 									width={1920}
 									height={1080}
 									className="w-full h-auto hidden dark:block"
@@ -389,7 +395,7 @@ export default async function Page() {
 									Veja o que você pode fazer
 								</h2>
 								<p className="text-base md:text-lg text-muted-foreground max-w-2xl mx-auto px-4 sm:px-0">
-									Explore as principais telas do OpenMonetis
+									Explore as principais telas do ÁtomosCash
 								</p>
 							</div>
 						</AnimateOnScroll>
@@ -526,7 +532,7 @@ export default async function Page() {
 										Capture automaticamente do seu celular
 									</h2>
 									<p className="text-base md:text-lg text-muted-foreground mb-6">
-										O OpenMonetis Companion captura notificações de apps
+										O ÁtomosCash Companion captura notificações de apps
 										bancários e cria pré-lançamentos automaticamente para você
 										revisar.
 									</p>
@@ -568,7 +574,7 @@ export default async function Page() {
 											</div>
 											<div>
 												<p className="text-sm font-medium">
-													Revise e confirme no OpenMonetis
+													Revise e confirme no ÁtomosCash
 												</p>
 												<p className="text-xs text-muted-foreground">
 													Pré-lançamentos ficam na inbox para sua aprovação
@@ -610,7 +616,7 @@ export default async function Page() {
 									<div className="w-full max-w-[220px] md:max-w-[260px]">
 										<Image
 											src="/openmonetis_companion.png"
-											alt="OpenMonetis Companion App"
+											alt="ÁtomosCash Companion App"
 											width={1080}
 											height={2217}
 											className="w-full h-auto rounded-2xl"
@@ -791,7 +797,7 @@ export default async function Page() {
 									Para quem funciona?
 								</h2>
 								<p className="text-base md:text-lg text-muted-foreground px-4 sm:px-0">
-									O openmonetis funciona melhor se você:
+									O ÁtomosCash funciona melhor se você:
 								</p>
 							</div>
 						</AnimateOnScroll>
@@ -994,7 +1000,7 @@ export default async function Page() {
 
 						<div className="border-t mt-8 md:mt-12 pt-6 md:pt-8 flex flex-col md:flex-row justify-between items-center gap-3 md:gap-4 text-sm text-muted-foreground">
 							<p>
-								© {new Date().getFullYear()} openmonetis. Projeto open source
+								© {new Date().getFullYear()} ÁtomosCash. Projeto open source
 								sob licença.
 							</p>
 							<div className="flex items-center gap-2">

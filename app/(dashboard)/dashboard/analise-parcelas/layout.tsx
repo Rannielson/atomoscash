@@ -2,7 +2,7 @@ import { RiSecurePaymentLine } from "@remixicon/react";
 import PageDescription from "@/components/page-description";
 
 export const metadata = {
-	title: "Análise de Parcelas | OpenMonetis",
+	title: "Análise de Parcelas | ÁtomosCash",
 };
 
 export default function RootLayout({

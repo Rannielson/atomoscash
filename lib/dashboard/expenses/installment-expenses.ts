@@ -1,11 +1,11 @@
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { lancamentos } from "@/db/schema";
 import {
 	ACCOUNT_AUTO_INVOICE_NOTE_PREFIX,
 	INITIAL_BALANCE_NOTE,
 } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { getAdminPagadorId } from "@/lib/pagadores/get-admin-id";
 
 export type InstallmentExpense = {
@@ -25,15 +25,26 @@ export type InstallmentExpensesData = {
 };
 
 export async function fetchInstallmentExpenses(
-	userId: string,
+	userIds: string[],
 	period: string,
 ): Promise<InstallmentExpensesData> {
-	const adminPagadorId = await getAdminPagadorId(userId);
-	if (!adminPagadorId) {
+	if (userIds.length === 0) {
 		return { expenses: [] };
 	}
 
-	const rows = await db
+	const adminPagadorId =
+		userIds.length === 1 ? await getAdminPagadorId(userIds[0]) : null;
+
+	if (userIds.length === 1 && !adminPagadorId) {
+		return { expenses: [] };
+	}
+
+	const userIdCondition =
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds);
+
+	const rows = await dbRead
 		.select({
 			id: lancamentos.id,
 			name: lancamentos.name,
@@ -48,12 +59,12 @@ export async function fetchInstallmentExpenses(
 		.from(lancamentos)
 		.where(
 			and(
-				eq(lancamentos.userId, userId),
+				userIdCondition,
 				eq(lancamentos.period, period),
 				eq(lancamentos.transactionType, "Despesa"),
 				eq(lancamentos.condition, "Parcelado"),
 				eq(lancamentos.isAnticipated, false),
-				eq(lancamentos.pagadorId, adminPagadorId),
+				...(adminPagadorId ? [eq(lancamentos.pagadorId, adminPagadorId)] : []),
 				or(
 					isNull(lancamentos.note),
 					and(

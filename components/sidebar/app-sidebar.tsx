@@ -23,11 +23,18 @@ type AppUser = {
 	image: string | null;
 };
 
+type CompanyUserRole = import("@/lib/auth/constants").CompanyUserRole;
+
 interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	user: AppUser;
 	pagadorAvatarUrl: string | null;
 	pagadores: PagadorLike[];
 	preLancamentosCount?: number;
+	showSuperAdmin?: boolean;
+	/** Role do usuário na empresa; null = sem empresa = acesso total */
+	userRole?: CompanyUserRole | null;
+	/** Admin da empresa - garante visibilidade da seção Organização */
+	showManageUsers?: boolean;
 }
 
 export function AppSidebar({
@@ -35,6 +42,9 @@ export function AppSidebar({
 	pagadorAvatarUrl,
 	pagadores,
 	preLancamentosCount = 0,
+	showSuperAdmin = false,
+	userRole = null,
+	showManageUsers = false,
 	...props
 }: AppSidebarProps) {
 	if (!user) {
@@ -42,8 +52,15 @@ export function AppSidebar({
 	}
 
 	const navigation = React.useMemo(
-		() => createSidebarNavData({ pagadores, preLancamentosCount }),
-		[pagadores, preLancamentosCount],
+		() =>
+			createSidebarNavData({
+				pagadores,
+				preLancamentosCount,
+				showSuperAdmin,
+				userRole,
+				showManageUsers,
+			}),
+		[pagadores, preLancamentosCount, showSuperAdmin, userRole, showManageUsers],
 	);
 
 	return (

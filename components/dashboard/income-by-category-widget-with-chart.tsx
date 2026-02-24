@@ -271,7 +271,7 @@ export function IncomeByCategoryWidgetWithChart({
 
 			<TabsContent value="chart" className="mt-0">
 				<div className="flex items-center gap-4">
-					<ChartContainer config={chartConfig} className="h-[280px] flex-1">
+					<ChartContainer config={chartConfig} className="h-[280px] min-h-[280px] min-w-[200px] flex-1">
 						<PieChart>
 							<Pie
 								data={chartData}

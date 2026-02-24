@@ -3,6 +3,7 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getUser } from "@/lib/auth/server";
+import { USE_MOCK_DATA } from "@/lib/mock/constants";
 import { db, schema } from "@/lib/db";
 
 export type WidgetPreferences = {
@@ -15,6 +16,10 @@ export async function updateWidgetPreferences(
 ): Promise<{ success: boolean; error?: string }> {
 	try {
 		const user = await getUser();
+		if (USE_MOCK_DATA) {
+			revalidatePath("/dashboard");
+			return { success: true };
+		}
 
 		// Check if preferences exist
 		const existing = await db
@@ -52,6 +57,10 @@ export async function resetWidgetPreferences(): Promise<{
 }> {
 	try {
 		const user = await getUser();
+		if (USE_MOCK_DATA) {
+			revalidatePath("/dashboard");
+			return { success: true };
+		}
 
 		await db
 			.update(schema.preferenciasUsuario)
@@ -72,6 +81,7 @@ export async function resetWidgetPreferences(): Promise<{
 export async function getWidgetPreferences(): Promise<WidgetPreferences | null> {
 	try {
 		const user = await getUser();
+		if (USE_MOCK_DATA) return null;
 
 		const result = await db
 			.select({ dashboardWidgets: schema.preferenciasUsuario.dashboardWidgets })

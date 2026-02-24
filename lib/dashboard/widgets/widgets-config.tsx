@@ -1,40 +1,43 @@
 import {
-	RiArrowRightLine,
-	RiArrowUpDoubleLine,
-	RiBarChartBoxLine,
-	RiBarcodeLine,
-	RiBillLine,
-	RiExchangeLine,
-	RiGroupLine,
+	RiBarChart2Line,
 	RiLineChartLine,
-	RiMoneyDollarCircleLine,
-	RiNumbersLine,
 	RiPieChartLine,
-	RiRefreshLine,
-	RiSlideshowLine,
-	RiStore2Line,
-	RiStore3Line,
-	RiWallet3Line,
+	RiScalesLine,
+	RiCarLine,
+	RiGroupLine,
 } from "@remixicon/react";
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { BoletosWidget } from "@/components/dashboard/boletos-widget";
-import { ExpensesByCategoryWidgetWithChart } from "@/components/dashboard/expenses-by-category-widget-with-chart";
-import { IncomeByCategoryWidgetWithChart } from "@/components/dashboard/income-by-category-widget-with-chart";
-import { IncomeExpenseBalanceWidget } from "@/components/dashboard/income-expense-balance-widget";
-import { InstallmentExpensesWidget } from "@/components/dashboard/installment-expenses-widget";
-import { InvoicesWidget } from "@/components/dashboard/invoices-widget";
-import { MyAccountsWidget } from "@/components/dashboard/my-accounts-widget";
-import { PagadoresWidget } from "@/components/dashboard/pagadores-widget";
-import { PaymentConditionsWidget } from "@/components/dashboard/payment-conditions-widget";
-import { PaymentMethodsWidget } from "@/components/dashboard/payment-methods-widget";
-import { PaymentStatusWidget } from "@/components/dashboard/payment-status-widget";
-import { PurchasesByCategoryWidget } from "@/components/dashboard/purchases-by-category-widget";
-import { RecentTransactionsWidget } from "@/components/dashboard/recent-transactions-widget";
-import { RecurringExpensesWidget } from "@/components/dashboard/recurring-expenses-widget";
-import { TopEstablishmentsWidget } from "@/components/dashboard/top-establishments-widget";
-import { TopExpensesWidget } from "@/components/dashboard/top-expenses-widget";
-import type { DashboardData } from "./fetch-dashboard-data";
+import {
+	SinistralidadeDetailContent,
+	SinistralidadeWidget,
+} from "@/components/dashboard/sinistralidade-widget";
+import {
+	FluxoCaixaDetailContent,
+	FluxoCaixaWidget,
+} from "@/components/dashboard/fluxo-caixa-widget";
+import {
+	MaioresGastosDetailContent,
+	MaioresGastosWidget,
+} from "@/components/dashboard/maiores-gastos-widget";
+import {
+	PontoEquilibrioDetailContent,
+	PontoEquilibrioWidget,
+} from "@/components/dashboard/ponto-equilibrio-widget";
+import {
+	MargemPlacaDetailContent,
+	MargemPlacaWidget,
+} from "@/components/dashboard/margem-placa-widget";
+import {
+	RiscoOrigemDetailContent,
+	RiscoOrigemWidget,
+} from "@/components/dashboard/risco-origem-widget";
+import type { DashboardData } from "@/lib/dashboard/fetch-dashboard-data";
+
+const DEFAULT_SINISTRALIDADE = {
+	percentual: 0,
+	totalSinistros: 0,
+	receitaMensalidades: 0,
+};
 
 export type WidgetConfig = {
 	id: string;
@@ -43,189 +46,124 @@ export type WidgetConfig = {
 	icon: ReactNode;
 	component: (props: { data: DashboardData; period: string }) => ReactNode;
 	action?: ReactNode;
+	/** Conteúdo do modal de detalhamento ao clicar no card */
+	detailContent?: (props: {
+		data: DashboardData;
+		period: string;
+	}) => ReactNode;
 };
 
 export const widgetsConfig: WidgetConfig[] = [
 	{
-		id: "my-accounts",
-		title: "Minhas Contas",
-		subtitle: "Saldo consolidado disponível",
-		icon: <RiBarChartBoxLine className="size-4" />,
-		component: ({ data, period }) => (
-			<MyAccountsWidget
-				accounts={data.accountsSnapshot.accounts}
-				totalBalance={data.accountsSnapshot.totalBalance}
-				period={period}
-			/>
-		),
+		id: "sinistralidade",
+		title: "Índice de Sinistralidade",
+		subtitle: "Sinistros vs. receita de mensalidades",
+		icon: <RiBarChart2Line className="size-4" />,
+		component: ({ data }) => {
+			const sd = data.sinistralidadeData ?? DEFAULT_SINISTRALIDADE;
+			return (
+				<SinistralidadeWidget
+					percentual={sd.percentual}
+					totalSinistros={sd.totalSinistros}
+					receitaMensalidades={sd.receitaMensalidades}
+				/>
+			);
+		},
+		detailContent: ({ data }) => {
+			const sd = data.sinistralidadeData ?? DEFAULT_SINISTRALIDADE;
+			return (
+				<SinistralidadeDetailContent
+					percentual={sd.percentual}
+					totalSinistros={sd.totalSinistros}
+					receitaMensalidades={sd.receitaMensalidades}
+				/>
+			);
+		},
 	},
 	{
-		id: "invoices",
-		title: "Faturas",
-		subtitle: "Resumo das faturas do período",
-		icon: <RiBillLine className="size-4" />,
-		component: ({ data }) => (
-			<InvoicesWidget invoices={data.invoicesSnapshot.invoices} />
-		),
-	},
-	{
-		id: "boletos",
-		title: "Boletos",
-		subtitle: "Controle de boletos do período",
-		icon: <RiBarcodeLine className="size-4" />,
-		component: ({ data }) => (
-			<BoletosWidget boletos={data.boletosSnapshot.boletos} />
-		),
-	},
-	{
-		id: "payment-status",
-		title: "Status de Pagamento",
-		subtitle: "Valores Confirmados E Pendentes",
-		icon: <RiWallet3Line className="size-4" />,
-		component: ({ data }) => (
-			<PaymentStatusWidget data={data.paymentStatusData} />
-		),
-	},
-	{
-		id: "income-expense-balance",
-		title: "Receita, Despesa e Balanço",
-		subtitle: "Últimos 6 Meses",
+		id: "fluxo-caixa-diario",
+		title: "Fluxo de Caixa",
+		subtitle: "Próximos 7 dias",
 		icon: <RiLineChartLine className="size-4" />,
 		component: ({ data }) => (
-			<IncomeExpenseBalanceWidget data={data.incomeExpenseBalanceData} />
+			<FluxoCaixaWidget dias={data.fluxoCaixaDiarioData.dias} />
+		),
+		detailContent: ({ data }) => (
+			<FluxoCaixaDetailContent dias={data.fluxoCaixaDiarioData.dias} />
 		),
 	},
 	{
-		id: "pagadores",
-		title: "Pagadores",
-		subtitle: "Despesas por pagador no período",
-		icon: <RiGroupLine className="size-4" />,
+		id: "maiores-gastos",
+		title: "Maiores Gastos",
+		subtitle: "Top 5 categorias do mês",
+		icon: <RiPieChartLine className="size-4" />,
 		component: ({ data }) => (
-			<PagadoresWidget pagadores={data.pagadoresSnapshot.pagadores} />
+			<MaioresGastosWidget items={data.maioresGastosParetoData.items} />
 		),
-		action: (
-			<Link
-				href="/pagadores"
-				className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1"
-			>
-				Ver todos
-				<RiArrowRightLine className="size-4" />
-			</Link>
+		detailContent: ({ data }) => (
+			<MaioresGastosDetailContent items={data.maioresGastosParetoData.items} />
 		),
 	},
 	{
-		id: "recent-transactions",
-		title: "Lançamentos Recentes",
-		subtitle: "Últimas 5 despesas registradas",
-		icon: <RiExchangeLine className="size-4" />,
+		id: "ponto-equilibrio",
+		title: "Ponto de Equilíbrio",
+		subtitle: "Meta para cobrir custos",
+		icon: <RiScalesLine className="size-4" />,
 		component: ({ data }) => (
-			<RecentTransactionsWidget data={data.recentTransactionsData} />
+			<PontoEquilibrioWidget
+				faltam={data.pontoEquilibrioData.faltam}
+				coberto={data.pontoEquilibrioData.coberto}
+				despesasTotal={data.pontoEquilibrioData.despesasTotal}
+				receitasConfirmadas={data.pontoEquilibrioData.receitasConfirmadas}
+			/>
 		),
-	},
-	{
-		id: "payment-conditions",
-		title: "Condições de Pagamentos",
-		subtitle: "Análise das condições",
-		icon: <RiSlideshowLine className="size-4" />,
-		component: ({ data }) => (
-			<PaymentConditionsWidget data={data.paymentConditionsData} />
-		),
-	},
-	{
-		id: "payment-methods",
-		title: "Formas de Pagamento",
-		subtitle: "Distribuição das despesas",
-		icon: <RiMoneyDollarCircleLine className="size-4" />,
-		component: ({ data }) => (
-			<PaymentMethodsWidget data={data.paymentMethodsData} />
-		),
-	},
-	{
-		id: "recurring-expenses",
-		title: "Lançamentos Recorrentes",
-		subtitle: "Despesas recorrentes do período",
-		icon: <RiRefreshLine className="size-4" />,
-		component: ({ data }) => (
-			<RecurringExpensesWidget data={data.recurringExpensesData} />
-		),
-	},
-	{
-		id: "installment-expenses",
-		title: "Lançamentos Parcelados",
-		subtitle: "Acompanhe as parcelas abertas",
-		icon: <RiNumbersLine className="size-4" />,
-		component: ({ data }) => (
-			<InstallmentExpensesWidget data={data.installmentExpensesData} />
-		),
-		action: (
-			<Link
-				href="/dashboard/analise-parcelas"
-				className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1"
-			>
-				Análise
-				<RiArrowRightLine className="size-4" />
-			</Link>
-		),
-	},
-	{
-		id: "top-expenses",
-		title: "Maiores Gastos do Mês",
-		subtitle: "Top 10 Despesas",
-		icon: <RiArrowUpDoubleLine className="size-4" />,
-		component: ({ data }) => (
-			<TopExpensesWidget
-				allExpenses={data.topExpensesAll}
-				cardOnlyExpenses={data.topExpensesCardOnly}
+		detailContent: ({ data }) => (
+			<PontoEquilibrioDetailContent
+				faltam={data.pontoEquilibrioData.faltam}
+				coberto={data.pontoEquilibrioData.coberto}
+				despesasTotal={data.pontoEquilibrioData.despesasTotal}
+				receitasConfirmadas={data.pontoEquilibrioData.receitasConfirmadas}
 			/>
 		),
 	},
 	{
-		id: "top-establishments",
-		title: "Top Estabelecimentos",
-		subtitle: "Frequência de gastos no período",
-		icon: <RiStore2Line className="size-4" />,
+		id: "margem-placa",
+		title: "Margem por Placa",
+		subtitle: "Contribuição por veículo",
+		icon: <RiCarLine className="size-4" />,
 		component: ({ data }) => (
-			<TopEstablishmentsWidget data={data.topEstablishmentsData} />
+			<MargemPlacaWidget
+				margemPorPlaca={data.margemPorPlacaData.margemPorPlaca}
+				comparativoMesAnterior={
+					data.margemPorPlacaData.comparativoMesAnterior
+				}
+			/>
 		),
-		action: (
-			<Link
-				href="/top-estabelecimentos"
-				className="text-sm font-medium text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1"
-			>
-				Ver mais
-				<RiArrowRightLine className="size-4" />
-			</Link>
+		detailContent: ({ data }) => (
+			<MargemPlacaDetailContent
+				margemPorPlaca={data.margemPorPlacaData.margemPorPlaca}
+				comparativoMesAnterior={
+					data.margemPorPlacaData.comparativoMesAnterior
+				}
+			/>
 		),
 	},
 	{
-		id: "purchases-by-category",
-		title: "Lançamentos por Categorias",
-		subtitle: "Distribuição de lançamentos por categoria",
-		icon: <RiStore3Line className="size-4" />,
-		component: ({ data }) => (
-			<PurchasesByCategoryWidget data={data.purchasesByCategoryData} />
-		),
-	},
-	{
-		id: "income-by-category",
-		title: "Categorias por Receitas",
-		subtitle: "Distribuição de receitas por categoria",
-		icon: <RiPieChartLine className="size-4" />,
+		id: "risco-origem",
+		title: "Risco por Origem",
+		subtitle: "Lucratividade por vendedor/regional",
+		icon: <RiGroupLine className="size-4" />,
 		component: ({ data, period }) => (
-			<IncomeByCategoryWidgetWithChart
-				data={data.incomeByCategoryData}
+			<RiscoOrigemWidget
+				items={data.riscoOrigemData?.items ?? []}
+				receitaTotal={data.sinistralidadeData?.receitaMensalidades ?? 0}
 				period={period}
 			/>
 		),
-	},
-	{
-		id: "expenses-by-category",
-		title: "Categorias por Despesas",
-		subtitle: "Distribuição de despesas por categoria",
-		icon: <RiPieChartLine className="size-4" />,
-		component: ({ data, period }) => (
-			<ExpensesByCategoryWidgetWithChart
-				data={data.expensesByCategoryData}
+		detailContent: ({ data, period }) => (
+			<RiscoOrigemDetailContent
+				items={data.riscoOrigemData?.items ?? []}
+				receitaTotal={data.sinistralidadeData?.receitaMensalidades ?? 0}
 				period={period}
 			/>
 		),

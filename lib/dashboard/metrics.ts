@@ -4,19 +4,21 @@ import {
 	eq,
 	gte,
 	ilike,
+	inArray,
 	isNull,
 	lte,
 	ne,
 	not,
 	or,
+	sql,
 	sum,
 } from "drizzle-orm";
-import { contas, lancamentos } from "@/db/schema";
+import { chartOfAccounts, contas, lancamentos } from "@/db/schema";
 import {
 	ACCOUNT_AUTO_INVOICE_NOTE_PREFIX,
 	INITIAL_BALANCE_NOTE,
 } from "@/lib/accounts/constants";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { getAdminPagadorId } from "@/lib/pagadores/get-admin-id";
 import { safeToNumber } from "@/lib/utils/number";
 import {
@@ -77,13 +79,14 @@ const ensurePeriodTotals = (
 export { getPreviousPeriod };
 
 export async function fetchDashboardCardMetrics(
-	userId: string,
+	userIds: string[],
 	period: string,
 ): Promise<DashboardCardMetrics> {
 	const previousPeriod = getPreviousPeriod(period);
-
-	const adminPagadorId = await getAdminPagadorId(userId);
-	if (!adminPagadorId) {
+	const primaryUserId = userIds[0];
+	const adminPagadorId =
+		userIds.length === 1 ? await getAdminPagadorId(primaryUserId) : null;
+	if (userIds.length === 1 && !adminPagadorId) {
 		return {
 			period,
 			previousPeriod,
@@ -97,47 +100,102 @@ export async function fetchDashboardCardMetrics(
 	// Limitar scan histórico a 24 meses para evitar scans progressivamente mais lentos
 	const startPeriod = addMonthsToPeriod(period, -24);
 
-	const rows = await db
-		.select({
-			period: lancamentos.period,
-			transactionType: lancamentos.transactionType,
-			totalAmount: sum(lancamentos.amount).as("total"),
-		})
-		.from(lancamentos)
-		.leftJoin(contas, eq(lancamentos.contaId, contas.id))
-		.where(
-			and(
-				eq(lancamentos.userId, userId),
-				eq(lancamentos.pagadorId, adminPagadorId),
-				gte(lancamentos.period, startPeriod),
-				lte(lancamentos.period, period),
-				ne(lancamentos.transactionType, TRANSFERENCIA),
-				or(
-					isNull(lancamentos.note),
-					not(ilike(lancamentos.note, `${ACCOUNT_AUTO_INVOICE_NOTE_PREFIX}%`)),
+	const baseWhere = and(
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds),
+		...(adminPagadorId && userIds.length === 1
+			? [eq(lancamentos.pagadorId, adminPagadorId)]
+			: []),
+		gte(lancamentos.period, startPeriod),
+		lte(lancamentos.period, period),
+		ne(lancamentos.transactionType, TRANSFERENCIA),
+		or(
+			isNull(lancamentos.note),
+			not(ilike(lancamentos.note, `${ACCOUNT_AUTO_INVOICE_NOTE_PREFIX}%`)),
+		),
+		or(
+			isNull(lancamentos.note),
+			ne(lancamentos.note, INITIAL_BALANCE_NOTE),
+			isNull(contas.excludeInitialBalanceFromIncome),
+			eq(contas.excludeInitialBalanceFromIncome, false),
+		),
+	);
+
+	const [receitaRows, despesaBrutaRows, deducoesRows] = await Promise.all([
+		dbRead
+			.select({
+				period: lancamentos.period,
+				totalAmount: sum(lancamentos.amount).as("total"),
+			})
+			.from(lancamentos)
+			.leftJoin(contas, eq(lancamentos.contaId, contas.id))
+			.where(and(baseWhere, eq(lancamentos.transactionType, RECEITA)))
+			.groupBy(lancamentos.period)
+			.orderBy(asc(lancamentos.period)),
+		dbRead
+			.select({
+				period: lancamentos.period,
+				total: sql<number>`coalesce(sum(abs(${lancamentos.amount})), 0)`,
+			})
+			.from(lancamentos)
+			.leftJoin(contas, eq(lancamentos.contaId, contas.id))
+			.leftJoin(
+				chartOfAccounts,
+				eq(lancamentos.chartOfAccountId, chartOfAccounts.id),
+			)
+			.where(
+				and(
+					baseWhere,
+					eq(lancamentos.transactionType, DESPESA),
+					or(
+						eq(chartOfAccounts.isReducerAccount, false),
+						isNull(chartOfAccounts.isReducerAccount),
+					),
 				),
-				// Excluir saldos iniciais se a conta tiver o flag ativo
-				or(
-					ne(lancamentos.note, INITIAL_BALANCE_NOTE),
-					isNull(contas.excludeInitialBalanceFromIncome),
-					eq(contas.excludeInitialBalanceFromIncome, false),
+			)
+			.groupBy(lancamentos.period)
+			.orderBy(asc(lancamentos.period)),
+		dbRead
+			.select({
+				period: lancamentos.period,
+				total: sql<number>`coalesce(sum(abs(${lancamentos.amount})), 0)`,
+			})
+			.from(lancamentos)
+			.leftJoin(contas, eq(lancamentos.contaId, contas.id))
+			.innerJoin(
+				chartOfAccounts,
+				eq(lancamentos.chartOfAccountId, chartOfAccounts.id),
+			)
+			.where(
+				and(
+					baseWhere,
+					eq(lancamentos.transactionType, DESPESA),
+					sql`${chartOfAccounts.isReducerAccount} = true`,
 				),
-			),
-		)
-		.groupBy(lancamentos.period, lancamentos.transactionType)
-		.orderBy(asc(lancamentos.period), asc(lancamentos.transactionType));
+			)
+			.groupBy(lancamentos.period)
+			.orderBy(asc(lancamentos.period)),
+	]);
 
 	const periodTotals = new Map<string, PeriodTotals>();
 
-	for (const row of rows) {
+	for (const row of receitaRows) {
 		if (!row.period) continue;
 		const totals = ensurePeriodTotals(periodTotals, row.period);
-		const total = safeToNumber(row.totalAmount);
-		if (row.transactionType === RECEITA) {
-			totals.receitas += total;
-		} else if (row.transactionType === DESPESA) {
-			totals.despesas += Math.abs(total);
-		}
+		totals.receitas = safeToNumber(row.totalAmount);
+	}
+
+	for (const row of deducoesRows) {
+		if (!row.period) continue;
+		const totals = ensurePeriodTotals(periodTotals, row.period);
+		totals.receitas += safeToNumber(row.total);
+	}
+
+	for (const row of despesaBrutaRows) {
+		if (!row.period) continue;
+		const totals = ensurePeriodTotals(periodTotals, row.period);
+		totals.despesas = safeToNumber(row.total);
 	}
 
 	ensurePeriodTotals(periodTotals, period);

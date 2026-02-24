@@ -19,7 +19,9 @@ export function PagadorSection({
 	pagadorOptions,
 	secondaryPagadorOptions,
 	totalAmount,
+	isExpenseWizard,
 }: PagadorSectionProps) {
+	const pagadorLabel = isExpenseWizard ? "Usuário Lançamento" : "Pagador";
 	const handlePrimaryAmountChange = useCallback(
 		(value: string) => {
 			onFieldChange("primarySplitAmount", value);
@@ -43,7 +45,7 @@ export function PagadorSection({
 	return (
 		<div className="flex w-full flex-col gap-2 md:flex-row">
 			<div className="w-full space-y-1">
-				<Label htmlFor="pagador">Pagador</Label>
+				<Label htmlFor="pagador">{pagadorLabel}</Label>
 				<div className="flex gap-2">
 					<Select
 						value={formState.pagadorId}

@@ -38,21 +38,11 @@ const STORAGE_KEY = "purchases-by-category-selected";
 export function PurchasesByCategoryWidget({
 	data,
 }: PurchasesByCategoryWidgetProps) {
-	// Inicializa com a categoria salva ou a primeira disponível
-	const [selectedCategoryId, setSelectedCategoryId] = useState<string>(() => {
-		if (typeof window === "undefined") {
-			const firstCategory = data.categories[0];
-			return firstCategory ? firstCategory.id : "";
-		}
-
-		const saved = sessionStorage.getItem(STORAGE_KEY);
-		if (saved && data.categories.some((cat) => cat.id === saved)) {
-			return saved;
-		}
-
-		const firstCategory = data.categories[0];
-		return firstCategory ? firstCategory.id : "";
-	});
+	// Inicializa sempre com a primeira categoria para evitar hydration mismatch
+	// (sessionStorage só existe no client; servidor usa o mesmo valor)
+	const firstCategoryId = data.categories[0]?.id ?? "";
+	const [selectedCategoryId, setSelectedCategoryId] =
+		useState<string>(firstCategoryId);
 
 	// Agrupa categorias por tipo
 	const categoriesByType = useMemo(() => {
@@ -71,6 +61,15 @@ export function PurchasesByCategoryWidget({
 		return grouped;
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [data.categories]);
+
+	// Restaura categoria salva do sessionStorage após mount (evita hydration mismatch)
+	useEffect(() => {
+		const saved = sessionStorage.getItem(STORAGE_KEY);
+		if (saved && data.categories.some((cat) => cat.id === saved)) {
+			setSelectedCategoryId(saved);
+		}
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
 
 	// Salva a categoria selecionada quando mudar
 	useEffect(() => {

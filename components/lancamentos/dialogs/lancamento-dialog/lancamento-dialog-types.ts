@@ -13,7 +13,9 @@ export interface LancamentoDialogProps {
 	defaultPagadorId?: string | null;
 	contaOptions: SelectOption[];
 	cartaoOptions: SelectOption[];
-	categoriaOptions: SelectOption[];
+	chartOfAccountOptions: SelectOption[];
+	chartOfAccountsTree?: import("@/lib/api/chart-of-accounts").ChartOfAccountTreeItem[];
+	costCenterOptions?: SelectOption[];
 	estabelecimentos: string[];
 	lancamento?: LancamentoItem;
 	defaultPeriod?: string;
@@ -28,12 +30,16 @@ export interface LancamentoDialogProps {
 	defaultTransactionType?: "Despesa" | "Receita";
 	/** Force showing transaction type select even when defaultTransactionType is set */
 	forceShowTransactionType?: boolean;
+	/** Tenant/company ID para busca Hinova (obrigatório para sinistros) */
+	tenantId?: string | null;
+	/** Mapeamento codigo_cooperativa -> costCenterId (Integração ERP) */
+	cooperativaCostCenterMap?: Record<string, string>;
 	/** Called after successful create/update. Receives the action result. */
 	onSuccess?: () => void;
 	onBulkEditRequest?: (data: {
 		id: string;
 		name: string;
-		categoriaId: string | undefined;
+		chartOfAccountId: string | undefined;
 		note: string;
 		pagadorId: string | undefined;
 		contaId: string | undefined;
@@ -54,16 +60,24 @@ export interface BaseFieldSectionProps {
 
 export interface BasicFieldsSectionProps extends BaseFieldSectionProps {
 	estabelecimentos: string[];
+	isExpenseWizard?: boolean;
+	expensePaymentStatus?: "paid" | "provisioned";
 }
 
-export interface CategorySectionProps extends BaseFieldSectionProps {
-	categoriaOptions: SelectOption[];
-	categoriaGroups: Array<{
-		label: string;
-		options: SelectOption[];
-	}>;
+export interface ChartOfAccountSectionProps extends BaseFieldSectionProps {
+	chartOfAccountOptions: SelectOption[];
+	chartOfAccountsTree?: import("@/lib/api/chart-of-accounts").ChartOfAccountTreeItem[];
 	isUpdateMode: boolean;
 	hideTransactionType?: boolean;
+}
+
+export interface CostCenterSectionProps extends BaseFieldSectionProps {
+	costCenterOptions: SelectOption[];
+}
+
+export interface PlacaSinistroSectionProps extends BaseFieldSectionProps {
+	tenantId?: string | null;
+	cooperativaCostCenterMap?: Record<string, string>;
 }
 
 export interface SplitAndSettlementSectionProps extends BaseFieldSectionProps {
@@ -74,6 +88,8 @@ export interface PagadorSectionProps extends BaseFieldSectionProps {
 	pagadorOptions: SelectOption[];
 	secondaryPagadorOptions: SelectOption[];
 	totalAmount: number;
+	/** Wizard despesa: exibe "Usuário Lançamento" em vez de "Pagador" */
+	isExpenseWizard?: boolean;
 }
 
 export interface PaymentMethodSectionProps extends BaseFieldSectionProps {

@@ -15,6 +15,10 @@ export type SplitType = "equal" | "60-40" | "70-30" | "80-20" | "custom";
 /**
  * Form state type for lancamento dialog
  */
+export type ExpensePaymentStatus = "paid" | "provisioned";
+
+export type CustomInstallment = { amount: string; dueDate: string };
+
 export type LancamentoFormState = {
 	purchaseDate: string;
 	period: string;
@@ -31,13 +35,20 @@ export type LancamentoFormState = {
 	secondarySplitAmount: string;
 	contaId: string | undefined;
 	cartaoId: string | undefined;
-	categoriaId: string | undefined;
+	chartOfAccountId: string | undefined;
+	costCenterId: string | undefined;
+	placaOuChassi: string;
+	veiculoId: string | undefined;
 	installmentCount: string;
 	recurrenceCount: string;
 	dueDate: string;
 	boletoPaymentDate: string;
 	note: string;
 	isSettled: boolean | null;
+	/** Wizard despesa: step 0 - Já foi pago ou será provisionado */
+	expensePaymentStatus?: ExpensePaymentStatus;
+	/** Parcelado provisionado: valor e data por parcela */
+	customInstallments?: CustomInstallment[];
 };
 
 /**
@@ -66,10 +77,17 @@ export function buildLancamentoInitialState(
 		? lancamento.purchaseDate.slice(0, 10)
 		: (overrides?.defaultPurchaseDate ?? "");
 
+	// Wizard despesa: default PIX
+	const isExpenseWizard =
+		overrides?.defaultTransactionType === "Despesa" &&
+		!lancamento &&
+		!overrides?.isImporting;
+	const defaultPaymentForExpense = "Pix";
+
 	const paymentMethod =
 		lancamento?.paymentMethod ??
 		overrides?.defaultPaymentMethod ??
-		LANCAMENTO_PAYMENT_METHODS[0];
+		(isExpenseWizard ? defaultPaymentForExpense : LANCAMENTO_PAYMENT_METHODS[0]);
 
 	const derivedPeriod = derivePeriodFromDate(purchaseDate);
 	const fallbackPeriod =
@@ -106,6 +124,9 @@ export function buildLancamentoInitialState(
 		amountValue = (Math.round(baseAmount * 100) / 100).toFixed(2);
 	}
 
+	// Wizard despesa: conta padrão = primeira da lista (injetada via contaOptions no componente)
+	const contaIdForExpense = undefined; // Será definido no componente com primeira conta disponível
+
 	return {
 		purchaseDate,
 		period:
@@ -131,16 +152,24 @@ export function buildLancamentoInitialState(
 				? undefined
 				: isImporting
 					? undefined
-					: (lancamento?.contaId ?? undefined),
+					: isExpenseWizard
+						? contaIdForExpense
+						: (lancamento?.contaId ?? undefined),
 		cartaoId:
 			paymentMethod === "Cartão de crédito"
 				? isImporting
 					? (overrides?.defaultCartaoId ?? undefined)
 					: (lancamento?.cartaoId ?? overrides?.defaultCartaoId ?? undefined)
 				: undefined,
-		categoriaId: isImporting
+		chartOfAccountId: isImporting
 			? undefined
-			: (lancamento?.categoriaId ?? undefined),
+			: (lancamento?.chartOfAccountId ?? undefined),
+		costCenterId: isImporting
+			? undefined
+			: (lancamento?.costCenterId ?? undefined),
+		placaOuChassi:
+			(lancamento as { placaOuChassi?: string })?.placaOuChassi ?? "",
+		veiculoId: (lancamento as { veiculoId?: string })?.veiculoId ?? undefined,
 		installmentCount: lancamento?.installmentCount
 			? String(lancamento.installmentCount)
 			: "",
@@ -153,7 +182,11 @@ export function buildLancamentoInitialState(
 		isSettled:
 			paymentMethod === "Cartão de crédito"
 				? null
-				: (lancamento?.isSettled ?? true),
+				: isExpenseWizard
+					? false // Será definido ao escolher no step 0 (paid=true, provisioned=false)
+					: (lancamento?.isSettled ?? true),
+		expensePaymentStatus: undefined,
+		customInstallments: undefined,
 	};
 }
 
@@ -209,14 +242,25 @@ export function applyFieldDependencies(
 	//   }
 	// }
 
+	// When transaction type changes, clear chart of account (options differ by type)
+	if (key === "transactionType" && typeof value === "string") {
+		updates.chartOfAccountId = undefined;
+	}
+
 	// When condition changes, clear irrelevant fields
 	if (key === "condition" && typeof value === "string") {
 		if (value !== "Parcelado") {
 			updates.installmentCount = "";
+			updates.customInstallments = undefined;
 		}
 		if (value !== "Recorrente") {
 			updates.recurrenceCount = "";
 		}
+	}
+
+	// When installment count changes, clear custom installments (will be re-initted by component)
+	if (key === "installmentCount") {
+		updates.customInstallments = undefined;
 	}
 
 	// When payment method changes, adjust related fields

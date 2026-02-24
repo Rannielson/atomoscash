@@ -3,7 +3,6 @@
 import { RiCalendarLine } from "@remixicon/react";
 import * as React from "react";
 
-import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
 import {
@@ -128,28 +127,35 @@ export function DatePicker({
 
 	return (
 		<div className={cn("relative flex gap-2", className)}>
-			<Input
-				id={id}
-				value={displayValue}
-				placeholder={placeholder}
-				className="bg-background pr-10"
-				onChange={handleInputChange}
-				onKeyDown={handleInputKeyDown}
-				required={required}
-				disabled={disabled}
-			/>
-			<Popover open={open} onOpenChange={setOpen}>
+			<Popover
+				open={open}
+				onOpenChange={(next) => !disabled && setOpen(next)}
+			>
 				<PopoverTrigger asChild>
-					<Button
-						type="button"
-						variant="ghost"
-						disabled={disabled}
-						className="absolute top-1/2 right-2 size-6 -translate-y-1/2"
-						aria-label="Abrir calendário"
+					<div
+						className={cn(
+							"relative flex w-full cursor-pointer",
+							disabled && "pointer-events-none cursor-not-allowed",
+						)}
 					>
-						<RiCalendarLine className="size-3.5" />
-						<span className="sr-only">Selecionar data</span>
-					</Button>
+						<Input
+							id={id}
+							value={displayValue}
+							placeholder={placeholder}
+							className="flex-1 cursor-pointer bg-background pr-10"
+							onChange={handleInputChange}
+							onKeyDown={handleInputKeyDown}
+							onClick={() => !disabled && setOpen(true)}
+							required={required}
+							disabled={disabled}
+						/>
+						<div
+							className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
+							aria-hidden
+						>
+							<RiCalendarLine className="size-3.5 text-muted-foreground" />
+						</div>
+					</div>
 				</PopoverTrigger>
 				<PopoverContent
 					className="w-auto overflow-hidden p-0"

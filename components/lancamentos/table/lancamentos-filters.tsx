@@ -120,7 +120,7 @@ function FilterSelect({
 
 interface LancamentosFiltersProps {
 	pagadorOptions: LancamentoFilterOption[];
-	categoriaOptions: LancamentoFilterOption[];
+	chartOfAccountOptions: LancamentoFilterOption[];
 	contaCartaoOptions: ContaCartaoFilterOption[];
 	className?: string;
 	exportButton?: ReactNode;
@@ -129,7 +129,7 @@ interface LancamentosFiltersProps {
 
 export function LancamentosFilters({
 	pagadorOptions,
-	categoriaOptions,
+	chartOfAccountOptions,
 	contaCartaoOptions,
 	className,
 	exportButton,
@@ -186,7 +186,7 @@ export function LancamentosFilters({
 			nextParams.set("periodo", periodValue);
 		}
 		setSearchValue("");
-		setCategoriaOpen(false);
+		setChartOfAccountOpen(false);
 		startTransition(() => {
 			const target = nextParams.toString()
 				? `${pathname}?${nextParams.toString()}`
@@ -217,10 +217,12 @@ export function LancamentosFilters({
 			logo: option.logo,
 		}));
 
-	const categoriaValue = getParamValue("categoria");
-	const selectedCategoria =
-		categoriaValue !== FILTER_EMPTY_VALUE
-			? categoriaOptions.find((option) => option.slug === categoriaValue)
+	const chartOfAccountValue = getParamValue("plano");
+	const selectedChartOfAccount =
+		chartOfAccountValue !== FILTER_EMPTY_VALUE
+			? chartOfAccountOptions.find(
+					(option) => option.slug === chartOfAccountValue,
+				)
 			: null;
 
 	const pagadorValue = getParamValue("pagador");
@@ -235,7 +237,7 @@ export function LancamentosFilters({
 			? contaCartaoOptions.find((option) => option.slug === contaCartaoValue)
 			: null;
 
-	const [categoriaOpen, setCategoriaOpen] = useState(false);
+	const [chartOfAccountOpen, setChartOfAccountOpen] = useState(false);
 	const [drawerOpen, setDrawerOpen] = useState(false);
 
 	const hasActiveFilters =
@@ -243,7 +245,7 @@ export function LancamentosFilters({
 		searchParams.get("condicao") ||
 		searchParams.get("pagamento") ||
 		searchParams.get("pagador") ||
-		searchParams.get("categoria") ||
+		searchParams.get("plano") ||
 		searchParams.get("contaCartao");
 
 	const handleResetFilters = () => {
@@ -387,25 +389,25 @@ export function LancamentosFilters({
 							</div>
 
 							<div className="space-y-2">
-								<label className="text-sm font-medium">Categoria</label>
+								<label className="text-sm font-medium">Plano de contas</label>
 								<Popover
-									open={categoriaOpen}
-									onOpenChange={setCategoriaOpen}
+									open={chartOfAccountOpen}
+									onOpenChange={setChartOfAccountOpen}
 									modal
 								>
 									<PopoverTrigger asChild>
 										<Button
 											variant="outline"
 											role="combobox"
-											aria-expanded={categoriaOpen}
+											aria-expanded={chartOfAccountOpen}
 											className="w-full justify-between text-sm border-dashed"
 											disabled={isPending}
 										>
 											<span className="truncate flex items-center gap-2">
-												{selectedCategoria ? (
+												{selectedChartOfAccount ? (
 													<CategoriaSelectContent
-														label={selectedCategoria.label}
-														icon={selectedCategoria.icon}
+														label={selectedChartOfAccount.label}
+														icon={selectedChartOfAccount.icon}
 													/>
 												) : (
 													"Todas"
@@ -416,36 +418,36 @@ export function LancamentosFilters({
 									</PopoverTrigger>
 									<PopoverContent align="start" className="w-[220px] p-0">
 										<Command>
-											<CommandInput placeholder="Buscar categoria..." />
+											<CommandInput placeholder="Buscar conta..." />
 											<CommandList>
 												<CommandEmpty>Nada encontrado.</CommandEmpty>
 												<CommandGroup>
 													<CommandItem
 														value={FILTER_EMPTY_VALUE}
 														onSelect={() => {
-															handleFilterChange("categoria", null);
-															setCategoriaOpen(false);
+															handleFilterChange("plano", null);
+															setChartOfAccountOpen(false);
 														}}
 													>
 														Todas
-														{categoriaValue === FILTER_EMPTY_VALUE ? (
+														{chartOfAccountValue === FILTER_EMPTY_VALUE ? (
 															<RiCheckLine className="ml-auto size-4" />
 														) : null}
 													</CommandItem>
-													{categoriaOptions.map((option) => (
+													{chartOfAccountOptions.map((option) => (
 														<CommandItem
 															key={option.slug}
 															value={option.slug}
 															onSelect={() => {
-																handleFilterChange("categoria", option.slug);
-																setCategoriaOpen(false);
+																handleFilterChange("plano", option.slug);
+																setChartOfAccountOpen(false);
 															}}
 														>
 															<CategoriaSelectContent
 																label={option.label}
 																icon={option.icon}
 															/>
-															{categoriaValue === option.slug ? (
+															{chartOfAccountValue === option.slug ? (
 																<RiCheckLine className="ml-auto size-4" />
 															) : null}
 														</CommandItem>

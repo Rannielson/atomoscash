@@ -70,7 +70,7 @@ const renderLancamento = (
 					<div className="flex gap-1">
 						<Badge variant={"outline"}>{event.lancamento.condition}</Badge>
 						<Badge variant={"outline"}>{event.lancamento.paymentMethod}</Badge>
-						<Badge variant={"outline"}>{event.lancamento.categoriaName}</Badge>
+						<Badge variant={"outline"}>{event.lancamento.chartOfAccountName}</Badge>
 					</div>
 				</div>
 				<span

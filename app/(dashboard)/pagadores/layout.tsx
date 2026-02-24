@@ -2,7 +2,7 @@ import { RiGroupLine } from "@remixicon/react";
 import PageDescription from "@/components/page-description";
 
 export const metadata = {
-	title: "Pagadores | OpenMonetis",
+	title: "Pagadores | ÁtomosCash",
 };
 
 export default function RootLayout({
@@ -15,7 +15,7 @@ export default function RootLayout({
 			<PageDescription
 				icon={<RiGroupLine />}
 				title="Pagadores"
-				subtitle="Gerencie as pessoas ou entidades responsáveis pelos pagamentos."
+				subtitle="Gerencie pagadores e usuários do sistema com acesso à empresa."
 			/>
 			{children}
 		</section>

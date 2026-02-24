@@ -1,100 +1,78 @@
 import { unstable_cache } from "next/cache";
-import { fetchDashboardAccounts } from "./accounts";
-import { fetchDashboardBoletos } from "./boletos";
-import { fetchExpensesByCategory } from "./categories/expenses-by-category";
-import { fetchIncomeByCategory } from "./categories/income-by-category";
-import { fetchInstallmentExpenses } from "./expenses/installment-expenses";
-import { fetchRecurringExpenses } from "./expenses/recurring-expenses";
-import { fetchTopExpenses } from "./expenses/top-expenses";
-import { fetchIncomeExpenseBalance } from "./income-expense-balance";
-import { fetchDashboardInvoices } from "./invoices";
+import { getDataScope } from "@/lib/auth/company";
 import { fetchDashboardCardMetrics } from "./metrics";
-import { fetchDashboardNotifications } from "./notifications";
-import { fetchDashboardPagadores } from "./pagadores";
-import { fetchPaymentConditions } from "./payments/payment-conditions";
-import { fetchPaymentMethods } from "./payments/payment-methods";
-import { fetchPaymentStatus } from "./payments/payment-status";
-import { fetchPurchasesByCategory } from "./purchases-by-category";
-import { fetchRecentTransactions } from "./recent-transactions";
-import { fetchTopEstablishments } from "./top-establishments";
+import { fetchSinistralidadeIndex } from "./sinistralidade";
+import { fetchFluxoCaixaDiario } from "./fluxo-caixa-diario";
+import { fetchMaioresGastosPareto } from "./maiores-gastos-pareto";
+import { fetchPontoEquilibrio } from "./ponto-equilibrio";
+import { fetchMargemPorPlaca } from "./margem-por-placa";
+import { fetchRiscoOrigem } from "./risco-origem";
 
-async function fetchDashboardDataInternal(userId: string, period: string) {
+async function fetchDashboardDataInternal(
+	userIds: string[],
+	period: string,
+) {
 	const [
 		metrics,
-		accountsSnapshot,
-		invoicesSnapshot,
-		boletosSnapshot,
-		notificationsSnapshot,
-		paymentStatusData,
-		incomeExpenseBalanceData,
-		pagadoresSnapshot,
-		recentTransactionsData,
-		paymentConditionsData,
-		paymentMethodsData,
-		recurringExpensesData,
-		installmentExpensesData,
-		topEstablishmentsData,
-		topExpensesAll,
-		topExpensesCardOnly,
-		purchasesByCategoryData,
-		incomeByCategoryData,
-		expensesByCategoryData,
+		sinistralidadeData,
+		fluxoCaixaDiarioData,
+		maioresGastosParetoData,
+		pontoEquilibrioData,
+		margemPorPlacaData,
 	] = await Promise.all([
-		fetchDashboardCardMetrics(userId, period),
-		fetchDashboardAccounts(userId),
-		fetchDashboardInvoices(userId, period),
-		fetchDashboardBoletos(userId, period),
-		fetchDashboardNotifications(userId, period),
-		fetchPaymentStatus(userId, period),
-		fetchIncomeExpenseBalance(userId, period),
-		fetchDashboardPagadores(userId, period),
-		fetchRecentTransactions(userId, period),
-		fetchPaymentConditions(userId, period),
-		fetchPaymentMethods(userId, period),
-		fetchRecurringExpenses(userId, period),
-		fetchInstallmentExpenses(userId, period),
-		fetchTopEstablishments(userId, period),
-		fetchTopExpenses(userId, period, false),
-		fetchTopExpenses(userId, period, true),
-		fetchPurchasesByCategory(userId, period),
-		fetchIncomeByCategory(userId, period),
-		fetchExpensesByCategory(userId, period),
+		fetchDashboardCardMetrics(userIds, period),
+		fetchSinistralidadeIndex(userIds, period),
+		fetchFluxoCaixaDiario(userIds),
+		fetchMaioresGastosPareto(userIds, period),
+		fetchPontoEquilibrio(userIds, period),
+		fetchMargemPorPlaca(userIds, period),
 	]);
+
+	let riscoOrigemData: Awaited<ReturnType<typeof fetchRiscoOrigem>> = {
+		items: [],
+	};
+	try {
+		riscoOrigemData = await fetchRiscoOrigem(
+			userIds,
+			period,
+			sinistralidadeData.receitaMensalidades,
+		);
+	} catch (err) {
+		console.error("[fetchRiscoOrigem] Erro ao buscar dados:", err);
+	}
 
 	return {
 		metrics,
-		accountsSnapshot,
-		invoicesSnapshot,
-		boletosSnapshot,
-		notificationsSnapshot,
-		paymentStatusData,
-		incomeExpenseBalanceData,
-		pagadoresSnapshot,
-		recentTransactionsData,
-		paymentConditionsData,
-		paymentMethodsData,
-		recurringExpensesData,
-		installmentExpensesData,
-		topEstablishmentsData,
-		topExpensesAll,
-		topExpensesCardOnly,
-		purchasesByCategoryData,
-		incomeByCategoryData,
-		expensesByCategoryData,
+		sinistralidadeData,
+		fluxoCaixaDiarioData,
+		maioresGastosParetoData,
+		pontoEquilibrioData,
+		margemPorPlacaData,
+		riscoOrigemData,
 	};
 }
 
 /**
  * Cached dashboard data fetcher.
  * Uses unstable_cache with tags for revalidation on mutations.
- * Cache is keyed by userId + period, and invalidated via "dashboard" tag.
+ * Com empresa: cache por companyId. Sem empresa: cache por userId.
  */
-export function fetchDashboardData(userId: string, period: string) {
+export async function fetchDashboardData(userId: string, period: string) {
+	const scope = await getDataScope(userId);
+	const cacheKey = scope.company
+		? `dashboard-company-${scope.company.id}-${period}`
+		: `dashboard-${userId}-${period}`;
+
 	return unstable_cache(
-		() => fetchDashboardDataInternal(userId, period),
-		[`dashboard-${userId}-${period}`],
+		() => fetchDashboardDataInternal(scope.userIds, period),
+		[cacheKey],
 		{
-			tags: ["dashboard", `dashboard-${userId}`],
+			tags: [
+				"dashboard",
+				scope.company
+					? `dashboard-company-${scope.company.id}`
+					: `dashboard-${userId}`,
+			],
 			revalidate: 120,
 		},
 	)();

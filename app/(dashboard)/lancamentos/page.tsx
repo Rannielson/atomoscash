@@ -1,5 +1,10 @@
 import { LancamentosPage } from "@/components/lancamentos/page/lancamentos-page";
 import MonthNavigation from "@/components/month-picker/month-navigation";
+import {
+	chartOfAccountsTreeToSluggedFilters,
+	getChartOfAccountsTree,
+} from "@/lib/api/chart-of-accounts";
+import { getCurrentCompany, getDataScope } from "@/lib/auth/company";
 import { getUserId } from "@/lib/auth/server";
 import {
 	buildLancamentoWhere,
@@ -12,8 +17,11 @@ import {
 	mapLancamentosData,
 	type ResolvedSearchParams,
 } from "@/lib/lancamentos/page-helpers";
+import { USE_MOCK_DATA } from "@/lib/mock/constants";
+import { getMockLancamentosData } from "@/lib/mock/lancamentos-data";
 import { parsePeriodParam } from "@/lib/utils/period";
 import { getRecentEstablishmentsAction } from "./actions";
+import { fetchCostCentersByCompany } from "@/app/(dashboard)/centro-custo/data";
 import { fetchLancamentos } from "./data";
 
 type PageSearchParams = Promise<ResolvedSearchParams>;
@@ -29,39 +37,90 @@ export default async function Page({ searchParams }: PageProps) {
 	const periodoParamRaw = getSingleParam(resolvedSearchParams, "periodo");
 	const { period: selectedPeriod } = parsePeriodParam(periodoParamRaw);
 
-	const searchFilters = extractLancamentoSearchFilters(resolvedSearchParams);
+	let lancamentosData;
+	let pagadorOptions;
+	let splitPagadorOptions;
+	let defaultPagadorId;
+	let contaOptions;
+	let cartaoOptions;
+	let chartOfAccountOptions;
+	let chartOfAccountsTree: Awaited<ReturnType<typeof getChartOfAccountsTree>> | undefined;
+	let costCenterOptions: { value: string; label: string }[];
+	let pagadorFilterOptions;
+	let chartOfAccountFilterOptions;
+	let contaCartaoFilterOptions;
+	let estabelecimentos;
 
-	const filterSources = await fetchLancamentoFilterSources(userId);
+	let companyId: string | null = null;
+	if (USE_MOCK_DATA) {
+		const mock = getMockLancamentosData();
+		lancamentosData = mock.lancamentosData;
+		costCenterOptions = [];
+		pagadorOptions = mock.optionSets.pagadorOptions;
+		splitPagadorOptions = mock.optionSets.splitPagadorOptions;
+		defaultPagadorId = mock.optionSets.defaultPagadorId;
+		contaOptions = mock.optionSets.contaOptions;
+		cartaoOptions = mock.optionSets.cartaoOptions;
+		chartOfAccountOptions = mock.optionSets.chartOfAccountOptions;
+		pagadorFilterOptions = mock.optionSets.pagadorFilterOptions;
+		chartOfAccountFilterOptions = mock.optionSets.chartOfAccountFilterOptions;
+		contaCartaoFilterOptions = mock.optionSets.contaCartaoFilterOptions;
+		estabelecimentos = mock.estabelecimentos;
+	} else {
+		const scope = await getDataScope(userId);
+		const companyContext = await getCurrentCompany(userId);
+		companyId = companyContext?.company.id ?? null;
 
-	const sluggedFilters = buildSluggedFilters(filterSources);
-	const slugMaps = buildSlugMaps(sluggedFilters);
+		chartOfAccountsTree = [];
+		let chartOfAccountFiltersRaw: { id: string; label: string; slug: string; type: string | null }[] = [];
+		if (companyId) {
+			try {
+				chartOfAccountsTree = await getChartOfAccountsTree(companyId);
+				chartOfAccountFiltersRaw = chartOfAccountsTreeToSluggedFilters(chartOfAccountsTree);
+			} catch {
+				// API indisponível ou sem plano; options vazios
+			}
+		}
 
-	const filters = buildLancamentoWhere({
-		userId,
-		period: selectedPeriod,
-		filters: searchFilters,
-		slugMaps,
-	});
+		const searchFilters = extractLancamentoSearchFilters(resolvedSearchParams);
+		const filterSources = await fetchLancamentoFilterSources(scope.userIds);
+		const sluggedFilters = buildSluggedFilters({
+			...filterSources,
+			chartOfAccountFiltersRaw,
+		});
+		const slugMaps = buildSlugMaps(sluggedFilters);
+		const filters = buildLancamentoWhere({
+			userIds: scope.userIds,
+			period: selectedPeriod,
+			filters: searchFilters,
+			slugMaps,
+		});
 
-	const lancamentoRows = await fetchLancamentos(filters);
-	const lancamentosData = mapLancamentosData(lancamentoRows);
+		const lancamentoRows = await fetchLancamentos(filters);
+		lancamentosData = mapLancamentosData(lancamentoRows);
 
-	const {
-		pagadorOptions,
-		splitPagadorOptions,
-		defaultPagadorId,
-		contaOptions,
-		cartaoOptions,
-		categoriaOptions,
-		pagadorFilterOptions,
-		categoriaFilterOptions,
-		contaCartaoFilterOptions,
-	} = buildOptionSets({
-		...sluggedFilters,
-		pagadorRows: filterSources.pagadorRows,
-	});
-
-	const estabelecimentos = await getRecentEstablishmentsAction();
+		const optionSets = buildOptionSets({
+			...sluggedFilters,
+			pagadorRows: filterSources.pagadorRows,
+		});
+		pagadorOptions = optionSets.pagadorOptions;
+		splitPagadorOptions = optionSets.splitPagadorOptions;
+		defaultPagadorId = optionSets.defaultPagadorId;
+		contaOptions = optionSets.contaOptions;
+		cartaoOptions = optionSets.cartaoOptions;
+		chartOfAccountOptions = optionSets.chartOfAccountOptions;
+		costCenterOptions =
+			companyId != null
+				? (await fetchCostCentersByCompany(companyId)).map((c) => ({
+						value: c.id,
+						label: c.name,
+					}))
+				: [];
+		pagadorFilterOptions = optionSets.pagadorFilterOptions;
+		chartOfAccountFilterOptions = optionSets.chartOfAccountFilterOptions;
+		contaCartaoFilterOptions = optionSets.contaCartaoFilterOptions;
+		estabelecimentos = await getRecentEstablishmentsAction();
+	}
 
 	return (
 		<main className="flex flex-col gap-6">
@@ -74,12 +133,15 @@ export default async function Page({ searchParams }: PageProps) {
 				defaultPagadorId={defaultPagadorId}
 				contaOptions={contaOptions}
 				cartaoOptions={cartaoOptions}
-				categoriaOptions={categoriaOptions}
+				chartOfAccountOptions={chartOfAccountOptions}
+				chartOfAccountsTree={chartOfAccountsTree}
+				costCenterOptions={costCenterOptions}
 				pagadorFilterOptions={pagadorFilterOptions}
-				categoriaFilterOptions={categoriaFilterOptions}
+				chartOfAccountFilterOptions={chartOfAccountFilterOptions}
 				contaCartaoFilterOptions={contaCartaoFilterOptions}
 				selectedPeriod={selectedPeriod}
 				estabelecimentos={estabelecimentos}
+				tenantId={companyId}
 			/>
 		</main>
 	);

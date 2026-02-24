@@ -16,23 +16,20 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import * as SelectPrimitive from "@radix-ui/react-select";
 import {
 	Select,
 	SelectContent,
-	SelectGroup,
 	SelectItem,
-	SelectLabel,
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
-import { groupAndSortCategorias } from "@/lib/lancamentos/categoria-helpers";
 import { LANCAMENTO_PAYMENT_METHODS } from "@/lib/lancamentos/constants";
 import { getTodayDateString } from "@/lib/utils/date";
 import type { SelectOption } from "../../types";
 import {
-	CategoriaSelectContent,
 	ContaCartaoSelectContent,
 	PagadorSelectContent,
 	PaymentMethodSelectContent,
@@ -47,7 +44,7 @@ interface MassAddDialogProps {
 	pagadorOptions: SelectOption[];
 	contaOptions: SelectOption[];
 	cartaoOptions: SelectOption[];
-	categoriaOptions: SelectOption[];
+	chartOfAccountOptions: SelectOption[];
 	estabelecimentos: string[];
 	selectedPeriod: string;
 	defaultPagadorId?: string | null;
@@ -67,7 +64,7 @@ export interface MassAddFormData {
 		purchaseDate: string;
 		name: string;
 		amount: string;
-		categoriaId?: string;
+		chartOfAccountId?: string;
 		pagadorId?: string;
 	}>;
 }
@@ -77,7 +74,7 @@ interface TransactionRow {
 	purchaseDate: string;
 	name: string;
 	amount: string;
-	categoriaId: string | undefined;
+	chartOfAccountId: string | undefined;
 	pagadorId: string | undefined;
 }
 
@@ -88,7 +85,7 @@ export function MassAddDialog({
 	pagadorOptions,
 	contaOptions,
 	cartaoOptions,
-	categoriaOptions,
+	chartOfAccountOptions,
 	estabelecimentos,
 	selectedPeriod,
 	defaultPagadorId,
@@ -126,18 +123,16 @@ export function MassAddDialog({
 			purchaseDate: getTodayDateString(),
 			name: "",
 			amount: "",
-			categoriaId: undefined,
+			chartOfAccountId: undefined,
 			pagadorId: defaultPagadorId ?? undefined,
 		},
 	]);
 
-	// Categorias agrupadas e filtradas por tipo de transação
-	const groupedCategorias = useMemo(() => {
-		const filtered = categoriaOptions.filter(
-			(option) => option.group?.toLowerCase() === transactionType.toLowerCase(),
-		);
-		return groupAndSortCategorias(filtered);
-	}, [categoriaOptions, transactionType]);
+	// Contas filtradas por tipo: Despesa → type 2, Receita → type 1
+	const filteredChartOfAccountOptions = useMemo(() => {
+		const wantedGroup = transactionType === "Despesa" ? "2" : "1";
+		return chartOfAccountOptions.filter((opt) => opt.group === wantedGroup);
+	}, [chartOfAccountOptions, transactionType]);
 
 	const addTransaction = () => {
 		setTransactions([
@@ -147,7 +142,7 @@ export function MassAddDialog({
 				purchaseDate: getTodayDateString(),
 				name: "",
 				amount: "",
-				categoriaId: undefined,
+				chartOfAccountId: undefined,
 				pagadorId: defaultPagadorId ?? undefined,
 			},
 		]);
@@ -204,7 +199,7 @@ export function MassAddDialog({
 				purchaseDate: t.purchaseDate,
 				name: t.name.trim(),
 				amount: t.amount.trim(),
-				categoriaId: t.categoriaId,
+				chartOfAccountId: t.chartOfAccountId,
 				pagadorId: t.pagadorId,
 			})),
 		};
@@ -226,7 +221,7 @@ export function MassAddDialog({
 					purchaseDate: getTodayDateString(),
 					name: "",
 					amount: "",
-					categoriaId: undefined,
+					chartOfAccountId: undefined,
 					pagadorId: defaultPagadorId ?? undefined,
 				},
 			]);
@@ -363,9 +358,11 @@ export function MassAddDialog({
 									</SelectTrigger>
 									<SelectContent>
 										{cartaoOptions.length > 0 && (
-											<SelectGroup>
+											<SelectPrimitive.Group>
 												{!isLockedToCartao && (
-													<SelectLabel>Cartões</SelectLabel>
+													<SelectPrimitive.Label className="text-muted-foreground px-2 py-1.5 text-xs">
+														Cartões
+													</SelectPrimitive.Label>
 												)}
 												{cartaoOptions
 													.filter(
@@ -385,11 +382,13 @@ export function MassAddDialog({
 															/>
 														</SelectItem>
 													))}
-											</SelectGroup>
+											</SelectPrimitive.Group>
 										)}
 										{!isLockedToCartao && contaOptions.length > 0 && (
-											<SelectGroup>
-												<SelectLabel>Contas</SelectLabel>
+											<SelectPrimitive.Group>
+												<SelectPrimitive.Label className="text-muted-foreground px-2 py-1.5 text-xs">
+													Contas
+												</SelectPrimitive.Label>
 												{contaOptions.map((option) => (
 													<SelectItem
 														key={option.value}
@@ -402,7 +401,7 @@ export function MassAddDialog({
 														/>
 													</SelectItem>
 												))}
-											</SelectGroup>
+											</SelectPrimitive.Group>
 										)}
 									</SelectContent>
 								</Select>
@@ -529,43 +528,35 @@ export function MassAddDialog({
 
 										<div className="w-full">
 											<Label
-												htmlFor={`categoria-${transaction.id}`}
+												htmlFor={`conta-${transaction.id}`}
 												className="sr-only"
 											>
-												Categoria {index + 1}
+												Conta {index + 1}
 											</Label>
 											<Select
-												value={transaction.categoriaId}
+												value={transaction.chartOfAccountId}
 												onValueChange={(value) =>
 													updateTransaction(
 														transaction.id,
-														"categoriaId",
+														"chartOfAccountId",
 														value,
 													)
 												}
 											>
 												<SelectTrigger
-													id={`categoria-${transaction.id}`}
+													id={`conta-${transaction.id}`}
 													className="w-32 truncate"
 												>
-													<SelectValue placeholder="Categoria" />
+													<SelectValue placeholder="Conta" />
 												</SelectTrigger>
 												<SelectContent>
-													{groupedCategorias.map((group) => (
-														<SelectGroup key={group.label}>
-															<SelectLabel>{group.label}</SelectLabel>
-															{group.options.map((option) => (
-																<SelectItem
-																	key={option.value}
-																	value={option.value}
-																>
-																	<CategoriaSelectContent
-																		label={option.label}
-																		icon={option.icon}
-																	/>
-																</SelectItem>
-															))}
-														</SelectGroup>
+													{filteredChartOfAccountOptions.map((option) => (
+														<SelectItem
+															key={option.value}
+															value={option.value}
+														>
+															{option.label}
+														</SelectItem>
 													))}
 												</SelectContent>
 											</Select>

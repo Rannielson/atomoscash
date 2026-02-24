@@ -1,11 +1,11 @@
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { cartoes, contas, lancamentos } from "@/db/schema";
 import {
 	ACCOUNT_AUTO_INVOICE_NOTE_PREFIX,
 	INITIAL_BALANCE_NOTE,
 } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { getAdminPagadorId } from "@/lib/pagadores/get-admin-id";
 
 export type RecentTransaction = {
@@ -22,15 +22,40 @@ export type RecentTransactionsData = {
 };
 
 export async function fetchRecentTransactions(
-	userId: string,
+	userIds: string[],
 	period: string,
 ): Promise<RecentTransactionsData> {
-	const adminPagadorId = await getAdminPagadorId(userId);
-	if (!adminPagadorId) {
+	if (userIds.length === 0) {
 		return { transactions: [] };
 	}
 
-	const results = await db
+	const adminPagadorId =
+		userIds.length === 1 ? await getAdminPagadorId(userIds[0]) : null;
+
+	if (userIds.length === 1 && !adminPagadorId) {
+		return { transactions: [] };
+	}
+
+	const userIdCondition =
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds);
+
+	const whereConditions = [
+		userIdCondition,
+		eq(lancamentos.period, period),
+		eq(lancamentos.transactionType, "Despesa"),
+		...(adminPagadorId ? [eq(lancamentos.pagadorId, adminPagadorId)] : []),
+		or(
+			isNull(lancamentos.note),
+			and(
+				sql`${lancamentos.note} != ${INITIAL_BALANCE_NOTE}`,
+				sql`${lancamentos.note} NOT LIKE ${`${ACCOUNT_AUTO_INVOICE_NOTE_PREFIX}%`}`,
+			),
+		),
+	];
+
+	const results = await dbRead
 		.select({
 			id: lancamentos.id,
 			name: lancamentos.name,
@@ -43,21 +68,7 @@ export async function fetchRecentTransactions(
 		.from(lancamentos)
 		.leftJoin(cartoes, eq(lancamentos.cartaoId, cartoes.id))
 		.leftJoin(contas, eq(lancamentos.contaId, contas.id))
-		.where(
-			and(
-				eq(lancamentos.userId, userId),
-				eq(lancamentos.period, period),
-				eq(lancamentos.transactionType, "Despesa"),
-				eq(lancamentos.pagadorId, adminPagadorId),
-				or(
-					isNull(lancamentos.note),
-					and(
-						sql`${lancamentos.note} != ${INITIAL_BALANCE_NOTE}`,
-						sql`${lancamentos.note} NOT LIKE ${`${ACCOUNT_AUTO_INVOICE_NOTE_PREFIX}%`}`,
-					),
-				),
-			),
-		)
+		.where(and(...whereConditions))
 		.orderBy(desc(lancamentos.purchaseDate), desc(lancamentos.createdAt))
 		.limit(5);
 

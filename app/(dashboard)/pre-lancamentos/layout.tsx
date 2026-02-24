@@ -2,7 +2,7 @@ import { RiInboxLine } from "@remixicon/react";
 import PageDescription from "@/components/page-description";
 
 export const metadata = {
-	title: "Pré-Lançamentos | OpenMonetis",
+	title: "Pré-Lançamentos | ÁtomosCash",
 };
 
 export default function RootLayout({

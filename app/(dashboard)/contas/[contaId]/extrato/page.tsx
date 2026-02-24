@@ -7,6 +7,11 @@ import type { Account } from "@/components/contas/types";
 import { LancamentosPage as LancamentosSection } from "@/components/lancamentos/page/lancamentos-page";
 import MonthNavigation from "@/components/month-picker/month-navigation";
 import { Button } from "@/components/ui/button";
+import {
+	chartOfAccountsTreeToSluggedFilters,
+	getChartOfAccountsTree,
+} from "@/lib/api/chart-of-accounts";
+import { getCurrentCompany, getDataScope } from "@/lib/auth/company";
 import { getUserId } from "@/lib/auth/server";
 import {
 	buildLancamentoWhere,
@@ -40,6 +45,7 @@ const capitalize = (value: string) =>
 export default async function Page({ params, searchParams }: PageProps) {
 	const { contaId } = await params;
 	const userId = await getUserId();
+	const scope = await getDataScope(userId);
 	const resolvedSearchParams = searchParams ? await searchParams : undefined;
 
 	const periodoParamRaw = getSingleParam(resolvedSearchParams, "periodo");
@@ -51,24 +57,41 @@ export default async function Page({ params, searchParams }: PageProps) {
 
 	const searchFilters = extractLancamentoSearchFilters(resolvedSearchParams);
 
-	const account = await fetchAccountData(userId, contaId);
+	const account = await fetchAccountData(scope.userIds, contaId);
 
 	if (!account) {
 		notFound();
 	}
 
+	const companyContext = await getCurrentCompany(userId);
+	const companyId = companyContext?.company.id ?? null;
+
+	let chartOfAccountsTree: Awaited<ReturnType<typeof getChartOfAccountsTree>> = [];
+	let chartOfAccountFiltersRaw: { id: string; label: string; slug: string; type: string | null }[] = [];
+	if (companyId) {
+		try {
+			chartOfAccountsTree = await getChartOfAccountsTree(companyId);
+			chartOfAccountFiltersRaw = chartOfAccountsTreeToSluggedFilters(chartOfAccountsTree);
+		} catch {
+			// API indisponível
+		}
+	}
+
 	const [filterSources, logoOptions, accountSummary, estabelecimentos] =
 		await Promise.all([
-			fetchLancamentoFilterSources(userId),
+			fetchLancamentoFilterSources(scope.userIds),
 			loadLogoOptions(),
-			fetchAccountSummary(userId, contaId, selectedPeriod),
+			fetchAccountSummary(scope.userIds, contaId, selectedPeriod),
 			getRecentEstablishmentsAction(),
 		]);
-	const sluggedFilters = buildSluggedFilters(filterSources);
+	const sluggedFilters = buildSluggedFilters({
+		...filterSources,
+		chartOfAccountFiltersRaw,
+	});
 	const slugMaps = buildSlugMaps(sluggedFilters);
 
 	const filters = buildLancamentoWhere({
-		userId,
+		userIds: scope.userIds,
 		period: selectedPeriod,
 		filters: searchFilters,
 		slugMaps,
@@ -101,9 +124,9 @@ export default async function Page({ params, searchParams }: PageProps) {
 		defaultPagadorId,
 		contaOptions,
 		cartaoOptions,
-		categoriaOptions,
+		chartOfAccountOptions,
 		pagadorFilterOptions,
-		categoriaFilterOptions,
+		chartOfAccountFilterOptions,
 		contaCartaoFilterOptions,
 	} = buildOptionSets({
 		...sluggedFilters,
@@ -154,9 +177,10 @@ export default async function Page({ params, searchParams }: PageProps) {
 					defaultPagadorId={defaultPagadorId}
 					contaOptions={contaOptions}
 					cartaoOptions={cartaoOptions}
-					categoriaOptions={categoriaOptions}
+					chartOfAccountOptions={chartOfAccountOptions}
+					chartOfAccountsTree={chartOfAccountsTree}
 					pagadorFilterOptions={pagadorFilterOptions}
-					categoriaFilterOptions={categoriaFilterOptions}
+					chartOfAccountFilterOptions={chartOfAccountFilterOptions}
 					contaCartaoFilterOptions={contaCartaoFilterOptions}
 					selectedPeriod={selectedPeriod}
 					estabelecimentos={estabelecimentos}

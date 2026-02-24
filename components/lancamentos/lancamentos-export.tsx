@@ -76,7 +76,7 @@ export function LancamentosExport({
 					lancamento.condition,
 					lancamento.paymentMethod,
 					formatCurrency(lancamento.amount),
-					lancamento.categoriaName ?? "-",
+					lancamento.chartOfAccountName ?? "-",
 					getContaCartaoName(lancamento),
 					lancamento.pagadorName ?? "-",
 				];
@@ -134,7 +134,7 @@ export function LancamentosExport({
 					lancamento.condition,
 					lancamento.paymentMethod,
 					lancamento.amount,
-					lancamento.categoriaName ?? "-",
+					lancamento.chartOfAccountName ?? "-",
 					getContaCartaoName(lancamento),
 					lancamento.pagadorName ?? "-",
 				];
@@ -221,7 +221,7 @@ export function LancamentosExport({
 				lancamento.condition,
 				lancamento.paymentMethod,
 				formatCurrency(lancamento.amount),
-				lancamento.categoriaName ?? "-",
+				lancamento.chartOfAccountName ?? "-",
 				getContaCartaoName(lancamento),
 				lancamento.pagadorName ?? "-",
 			]);

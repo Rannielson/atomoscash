@@ -17,6 +17,16 @@ import { PagadorBoletoCard } from "@/components/pagadores/details/pagador-paymen
 import { PagadorSharingCard } from "@/components/pagadores/details/pagador-sharing-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { pagadores } from "@/db/schema";
+import {
+	chartOfAccountsTreeToSluggedFilters,
+	getChartOfAccountsTree,
+} from "@/lib/api/chart-of-accounts";
+import {
+	canManageUsers,
+	getCurrentCompany,
+	getDataScope,
+	getUserRoleInCompany,
+} from "@/lib/auth/company";
 import { getUserId } from "@/lib/auth/server";
 import {
 	buildLancamentoWhere,
@@ -61,14 +71,14 @@ const EMPTY_FILTERS: LancamentoSearchFilters = {
 	conditionFilter: null,
 	paymentFilter: null,
 	pagadorFilter: null,
-	categoriaFilter: null,
+	chartOfAccountFilter: null,
 	contaCartaoFilter: null,
 	searchFilter: null,
 };
 
 const createEmptySlugMaps = (): SlugMaps => ({
 	pagador: new Map(),
-	categoria: new Map(),
+	chartOfAccount: new Map(),
 	conta: new Map(),
 	cartao: new Map(),
 });
@@ -78,16 +88,26 @@ type OptionSet = ReturnType<typeof buildOptionSets>;
 export default async function Page({ params, searchParams }: PageProps) {
 	const { pagadorId } = await params;
 	const userId = await getUserId();
+	const scope = await getDataScope(userId);
 	const resolvedSearchParams = searchParams ? await searchParams : undefined;
 
-	const access = await getPagadorAccess(userId, pagadorId);
+	const access = await getPagadorAccess(userId, pagadorId, scope.userIds);
 
 	if (!access) {
 		notFound();
 	}
 
 	const { pagador, canEdit } = access;
-	const dataOwnerId = pagador.userId;
+
+	// Papel do usuário na empresa (quando pagador pertence a usuário da empresa)
+	let companyUserRole: string | null = null;
+	const isCompanyUser = scope.company && scope.userIds.includes(pagador.userId);
+	if (isCompanyUser && scope.company) {
+		companyUserRole =
+			(await getUserRoleInCompany(pagador.userId, scope.company.id)) ?? null;
+	}
+	const canChangeRole =
+		!!isCompanyUser && !!scope.role && canManageUsers(scope.role);
 
 	const periodoParamRaw = getSingleParam(resolvedSearchParams, "periodo");
 	const {
@@ -113,17 +133,34 @@ export default async function Page({ params, searchParams }: PageProps) {
 	> | null = null;
 	let sluggedFilters: SluggedFilters;
 	let slugMaps: SlugMaps;
+	let chartOfAccountsTree: Awaited<ReturnType<typeof getChartOfAccountsTree>> = [];
 
 	if (canEdit) {
-		filterSources = await fetchLancamentoFilterSources(dataOwnerId);
-		sluggedFilters = buildSluggedFilters(filterSources);
+		const [filterSourcesResult, companyContext] = await Promise.all([
+			fetchLancamentoFilterSources(scope.userIds),
+			getCurrentCompany(userId),
+		]);
+		filterSources = filterSourcesResult;
+		const companyId = companyContext?.company.id ?? null;
+		let chartOfAccountFiltersRaw: { id: string; label: string; slug: string; type: string | null }[] = [];
+		if (companyId) {
+			try {
+				chartOfAccountsTree = await getChartOfAccountsTree(companyId);
+				chartOfAccountFiltersRaw = chartOfAccountsTreeToSluggedFilters(chartOfAccountsTree);
+			} catch {
+				// API indisponível
+			}
+		}
+		sluggedFilters = buildSluggedFilters({
+			...filterSources,
+			chartOfAccountFiltersRaw,
+		});
 		slugMaps = buildSlugMaps(sluggedFilters);
 	} else {
-		// Buscar opções do usuário logado para usar ao importar
-		loggedUserFilterSources = await fetchLancamentoFilterSources(userId);
+		loggedUserFilterSources = await fetchLancamentoFilterSources(scope.userIds);
 		sluggedFilters = {
 			pagadorFiltersRaw: [],
-			categoriaFiltersRaw: [],
+			chartOfAccountFiltersRaw: [],
 			contaFiltersRaw: [],
 			cartaoFiltersRaw: [],
 		};
@@ -131,7 +168,7 @@ export default async function Page({ params, searchParams }: PageProps) {
 	}
 
 	const filters = buildLancamentoWhere({
-		userId: dataOwnerId,
+		userIds: scope.userIds,
 		period: selectedPeriod,
 		filters: searchFilters,
 		slugMaps,
@@ -158,22 +195,22 @@ export default async function Page({ params, searchParams }: PageProps) {
 	] = await Promise.all([
 		fetchPagadorLancamentos(filters),
 		fetchPagadorMonthlyBreakdown({
-			userId: dataOwnerId,
+			userIds: scope.userIds,
 			pagadorId: pagador.id,
 			period: selectedPeriod,
 		}),
 		fetchPagadorHistory({
-			userId: dataOwnerId,
+			userIds: scope.userIds,
 			pagadorId: pagador.id,
 			period: selectedPeriod,
 		}),
 		fetchPagadorCardUsage({
-			userId: dataOwnerId,
+			userIds: scope.userIds,
 			pagadorId: pagador.id,
 			period: selectedPeriod,
 		}),
 		fetchPagadorBoletoStats({
-			userId: dataOwnerId,
+			userIds: scope.userIds,
 			pagadorId: pagador.id,
 			period: selectedPeriod,
 		}),
@@ -208,7 +245,7 @@ export default async function Page({ params, searchParams }: PageProps) {
 					role: pagador.role,
 				},
 			],
-			categoriaFiltersRaw: [],
+			chartOfAccountFiltersRaw: [],
 			contaFiltersRaw: [],
 			cartaoFiltersRaw: [],
 		};
@@ -216,9 +253,21 @@ export default async function Page({ params, searchParams }: PageProps) {
 
 		// Construir opções do usuário logado para usar ao importar
 		if (loggedUserFilterSources) {
-			const loggedUserSluggedFilters = buildSluggedFilters(
-				loggedUserFilterSources,
-			);
+			const companyContext = await getCurrentCompany(userId);
+			const companyId = companyContext?.company.id ?? null;
+			let chartOfAccountFiltersRaw: { id: string; label: string; slug: string; type: string | null }[] = [];
+			if (companyId) {
+				try {
+					const tree = await getChartOfAccountsTree(companyId);
+					chartOfAccountFiltersRaw = chartOfAccountsTreeToSluggedFilters(tree);
+				} catch {
+					// API indisponível
+				}
+			}
+			const loggedUserSluggedFilters = buildSluggedFilters({
+				...loggedUserFilterSources,
+				chartOfAccountFiltersRaw,
+			});
 			loggedUserOptionSets = buildOptionSets({
 				...loggedUserSluggedFilters,
 				pagadorRows: loggedUserFilterSources.pagadorRows,
@@ -245,6 +294,9 @@ export default async function Page({ params, searchParams }: PageProps) {
 		status: pagador.status,
 		note: pagador.note ?? null,
 		role: pagador.role ?? null,
+		companyUserRole,
+		canChangeRole,
+		userId: pagador.userId,
 		isAutoSend: pagador.isAutoSend ?? false,
 		createdAt: pagador.createdAt
 			? pagador.createdAt.toISOString()
@@ -332,9 +384,10 @@ export default async function Page({ params, searchParams }: PageProps) {
 							defaultPagadorId={pagador.id}
 							contaOptions={optionSets.contaOptions}
 							cartaoOptions={optionSets.cartaoOptions}
-							categoriaOptions={optionSets.categoriaOptions}
+							chartOfAccountOptions={optionSets.chartOfAccountOptions}
+							chartOfAccountsTree={chartOfAccountsTree}
 							pagadorFilterOptions={pagadorFilterOptions}
-							categoriaFilterOptions={optionSets.categoriaFilterOptions}
+							chartOfAccountFilterOptions={optionSets.chartOfAccountFilterOptions}
 							contaCartaoFilterOptions={optionSets.contaCartaoFilterOptions}
 							selectedPeriod={selectedPeriod}
 							estabelecimentos={estabelecimentos}
@@ -346,7 +399,7 @@ export default async function Page({ params, searchParams }: PageProps) {
 							importDefaultPagadorId={loggedUserOptionSets?.defaultPagadorId}
 							importContaOptions={loggedUserOptionSets?.contaOptions}
 							importCartaoOptions={loggedUserOptionSets?.cartaoOptions}
-							importCategoriaOptions={loggedUserOptionSets?.categoriaOptions}
+							importChartOfAccountOptions={loggedUserOptionSets?.chartOfAccountOptions}
 						/>
 					</section>
 				</TabsContent>
@@ -375,7 +428,7 @@ function buildReadOnlyOptionSets(
 
 	const contaOptionsMap = new Map<string, SelectOption>();
 	const cartaoOptionsMap = new Map<string, SelectOption>();
-	const categoriaOptionsMap = new Map<string, SelectOption>();
+	const chartOfAccountOptionsMap = new Map<string, SelectOption>();
 
 	items.forEach((item) => {
 		if (item.contaId && !contaOptionsMap.has(item.contaId)) {
@@ -392,24 +445,27 @@ function buildReadOnlyOptionSets(
 				slug: item.cartaoId,
 			});
 		}
-		if (item.categoriaId && !categoriaOptionsMap.has(item.categoriaId)) {
-			categoriaOptionsMap.set(item.categoriaId, {
-				value: item.categoriaId,
-				label: normalizeOptionLabel(item.categoriaName, "Categoria"),
-				slug: item.categoriaId,
+		if (item.chartOfAccountId && !chartOfAccountOptionsMap.has(item.chartOfAccountId)) {
+			const label = item.chartOfAccountCode && item.chartOfAccountName
+				? `${item.chartOfAccountCode} - ${item.chartOfAccountName}`
+				: normalizeOptionLabel(item.chartOfAccountName, "Conta");
+			chartOfAccountOptionsMap.set(item.chartOfAccountId, {
+				value: item.chartOfAccountId,
+				label,
+				slug: item.chartOfAccountId,
 			});
 		}
 	});
 
 	const contaOptions = Array.from(contaOptionsMap.values());
 	const cartaoOptions = Array.from(cartaoOptionsMap.values());
-	const categoriaOptions = Array.from(categoriaOptionsMap.values());
+	const chartOfAccountOptions = Array.from(chartOfAccountOptionsMap.values());
 
 	const pagadorFilterOptions: LancamentoFilterOption[] = [
 		{ slug: pagador.id, label: pagadorLabel },
 	];
 
-	const categoriaFilterOptions: LancamentoFilterOption[] = categoriaOptions.map(
+	const chartOfAccountFilterOptions: LancamentoFilterOption[] = chartOfAccountOptions.map(
 		(option) => ({
 			slug: option.value,
 			label: option.label,
@@ -435,9 +491,9 @@ function buildReadOnlyOptionSets(
 		defaultPagadorId: pagador.id,
 		contaOptions,
 		cartaoOptions,
-		categoriaOptions,
+		chartOfAccountOptions,
 		pagadorFilterOptions,
-		categoriaFilterOptions,
+		chartOfAccountFilterOptions,
 		contaCartaoFilterOptions,
 	};
 }

@@ -19,6 +19,8 @@ import MoneyValues from "../money-values";
 
 type SectionCardsProps = {
 	metrics: DashboardCardMetrics;
+	/** Oculta os cards quando true (ex: role registration_only não pode ver saldo a receber) */
+	hideBalance?: boolean;
 };
 
 type Trend = "up" | "down" | "flat";
@@ -82,7 +84,8 @@ const getTrendColor = (trend: Trend, invertTrend: boolean): string => {
 		: "text-destructive border-destructive";
 };
 
-export function SectionCards({ metrics }: SectionCardsProps) {
+export function SectionCards({ metrics, hideBalance }: SectionCardsProps) {
+	if (hideBalance) return null;
 	return (
 		<div className="*:data-[slot=card]:from-primary/5 *:data-[slot=card]:to-card dark:*:data-[slot=card]:bg-card grid grid-cols-1 gap-3 @xl/main:grid-cols-2 @5xl/main:grid-cols-4">
 			{CARDS.map(({ label, key, icon: Icon, invertTrend }) => {

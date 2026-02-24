@@ -45,6 +45,17 @@ export const auth = betterAuth({
 	// Base URL configuration
 	baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3000",
 
+	// Campos extras do user para incluir na sessão (ex: isSuperAdmin)
+	user: {
+		additionalFields: {
+			isSuperAdmin: {
+				type: "boolean",
+				input: false, // não permitir usuário definir no signup
+				defaultValue: false,
+			},
+		},
+	},
+
 	// Trust host configuration for production environments
 	trustedOrigins: process.env.BETTER_AUTH_URL
 		? [process.env.BETTER_AUTH_URL]

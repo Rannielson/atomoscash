@@ -1,11 +1,11 @@
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { lancamentos } from "@/db/schema";
 import {
 	ACCOUNT_AUTO_INVOICE_NOTE_PREFIX,
 	INITIAL_BALANCE_NOTE,
 } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { getAdminPagadorId } from "@/lib/pagadores/get-admin-id";
 
 export type RecurringExpense = {
@@ -21,15 +21,41 @@ export type RecurringExpensesData = {
 };
 
 export async function fetchRecurringExpenses(
-	userId: string,
+	userIds: string[],
 	period: string,
 ): Promise<RecurringExpensesData> {
-	const adminPagadorId = await getAdminPagadorId(userId);
-	if (!adminPagadorId) {
+	if (userIds.length === 0) {
 		return { expenses: [] };
 	}
 
-	const results = await db
+	const adminPagadorId =
+		userIds.length === 1 ? await getAdminPagadorId(userIds[0]) : null;
+
+	if (userIds.length === 1 && !adminPagadorId) {
+		return { expenses: [] };
+	}
+
+	const userIdCondition =
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds);
+
+	const whereConditions = [
+		userIdCondition,
+		eq(lancamentos.period, period),
+		eq(lancamentos.transactionType, "Despesa"),
+		eq(lancamentos.condition, "Recorrente"),
+		...(adminPagadorId ? [eq(lancamentos.pagadorId, adminPagadorId)] : []),
+		or(
+			isNull(lancamentos.note),
+			and(
+				sql`${lancamentos.note} != ${INITIAL_BALANCE_NOTE}`,
+				sql`${lancamentos.note} NOT LIKE ${`${ACCOUNT_AUTO_INVOICE_NOTE_PREFIX}%`}`,
+			),
+		),
+	];
+
+	const results = await dbRead
 		.select({
 			id: lancamentos.id,
 			name: lancamentos.name,
@@ -38,22 +64,7 @@ export async function fetchRecurringExpenses(
 			recurrenceCount: lancamentos.recurrenceCount,
 		})
 		.from(lancamentos)
-		.where(
-			and(
-				eq(lancamentos.userId, userId),
-				eq(lancamentos.period, period),
-				eq(lancamentos.transactionType, "Despesa"),
-				eq(lancamentos.condition, "Recorrente"),
-				eq(lancamentos.pagadorId, adminPagadorId),
-				or(
-					isNull(lancamentos.note),
-					and(
-						sql`${lancamentos.note} != ${INITIAL_BALANCE_NOTE}`,
-						sql`${lancamentos.note} NOT LIKE ${`${ACCOUNT_AUTO_INVOICE_NOTE_PREFIX}%`}`,
-					),
-				),
-			),
-		)
+		.where(and(...whereConditions))
 		.orderBy(desc(lancamentos.purchaseDate), desc(lancamentos.createdAt));
 
 	const expenses = results.map(

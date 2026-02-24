@@ -1,9 +1,9 @@
 "use server";
 
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { lancamentos } from "@/db/schema";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { getAdminPagadorId } from "@/lib/pagadores/get-admin-id";
 
 const PAYMENT_METHOD_BOLETO = "Boleto";
@@ -49,15 +49,35 @@ const toISODate = (value: Date | string | null) => {
 };
 
 export async function fetchDashboardBoletos(
-	userId: string,
+	userIds: string[],
 	period: string,
 ): Promise<DashboardBoletosSnapshot> {
-	const adminPagadorId = await getAdminPagadorId(userId);
-	if (!adminPagadorId) {
+	if (userIds.length === 0) {
 		return { boletos: [], totalPendingAmount: 0, pendingCount: 0 };
 	}
 
-	const rows = await db
+	const adminPagadorId =
+		userIds.length === 1 ? await getAdminPagadorId(userIds[0]) : null;
+
+	if (userIds.length === 1 && !adminPagadorId) {
+		return { boletos: [], totalPendingAmount: 0, pendingCount: 0 };
+	}
+
+	const userIdCondition =
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds);
+
+	const whereConditions = [
+		userIdCondition,
+		eq(lancamentos.period, period),
+		eq(lancamentos.paymentMethod, PAYMENT_METHOD_BOLETO),
+	];
+	if (adminPagadorId) {
+		whereConditions.push(eq(lancamentos.pagadorId, adminPagadorId));
+	}
+
+	const rows = await dbRead
 		.select({
 			id: lancamentos.id,
 			name: lancamentos.name,
@@ -67,14 +87,7 @@ export async function fetchDashboardBoletos(
 			isSettled: lancamentos.isSettled,
 		})
 		.from(lancamentos)
-		.where(
-			and(
-				eq(lancamentos.userId, userId),
-				eq(lancamentos.period, period),
-				eq(lancamentos.paymentMethod, PAYMENT_METHOD_BOLETO),
-				eq(lancamentos.pagadorId, adminPagadorId),
-			),
-		)
+		.where(and(...whereConditions))
 		.orderBy(
 			asc(lancamentos.isSettled),
 			asc(lancamentos.dueDate),

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import {
 	compartilhamentosPagador,
 	pagadores,
@@ -14,11 +14,21 @@ export type PagadorWithAccess = typeof pagadores.$inferSelect & {
 };
 
 export async function fetchPagadoresWithAccess(
-	userId: string,
+	userIds: string | string[],
+	currentUserId?: string,
 ): Promise<PagadorWithAccess[]> {
+	const ids = Array.isArray(userIds) ? userIds : [userIds];
+	const sharedWithUserId = currentUserId ?? ids[0];
+	const ownedWhere =
+		ids.length === 0
+			? eq(pagadores.userId, "")
+			: ids.length === 1
+				? eq(pagadores.userId, ids[0])
+				: or(...ids.map((id) => eq(pagadores.userId, id)));
+
 	const [owned, shared] = await Promise.all([
 		db.query.pagadores.findMany({
-			where: eq(pagadores.userId, userId),
+			where: ownedWhere,
 		}),
 		db
 			.select({
@@ -33,7 +43,7 @@ export async function fetchPagadoresWithAccess(
 				eq(compartilhamentosPagador.pagadorId, pagadores.id),
 			)
 			.leftJoin(usersTable, eq(pagadores.userId, usersTable.id))
-			.where(eq(compartilhamentosPagador.sharedWithUserId, userId)),
+			.where(eq(compartilhamentosPagador.sharedWithUserId, sharedWithUserId)),
 	]);
 
 	const ownedMapped: PagadorWithAccess[] = owned.map((item) => ({
@@ -56,7 +66,11 @@ export async function fetchPagadoresWithAccess(
 	return [...ownedMapped, ...sharedMapped];
 }
 
-export async function getPagadorAccess(userId: string, pagadorId: string) {
+export async function getPagadorAccess(
+	userId: string,
+	pagadorId: string,
+	companyUserIds?: string[],
+) {
 	const pagador = await db.query.pagadores.findFirst({
 		where: and(eq(pagadores.id, pagadorId)),
 	});
@@ -65,7 +79,13 @@ export async function getPagadorAccess(userId: string, pagadorId: string) {
 		return null;
 	}
 
-	if (pagador.userId === userId) {
+	const isOwner = pagador.userId === userId;
+	const isCompanyColleague =
+		companyUserIds &&
+		companyUserIds.length > 1 &&
+		companyUserIds.includes(pagador.userId);
+
+	if (isOwner || isCompanyColleague) {
 		return {
 			pagador,
 			canEdit: true,

@@ -5,7 +5,7 @@ import {
 	INITIAL_BALANCE_NOTE,
 } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { getAdminPagadorId } from "@/lib/pagadores/get-admin-id";
 
 export type CategoryOption = {
@@ -42,15 +42,42 @@ const shouldIncludeTransaction = (name: string) => {
 };
 
 export async function fetchPurchasesByCategory(
-	userId: string,
+	userIds: string[],
 	period: string,
 ): Promise<PurchasesByCategoryData> {
-	const adminPagadorId = await getAdminPagadorId(userId);
-	if (!adminPagadorId) {
+	if (userIds.length === 0) {
 		return { categories: [], transactionsByCategory: {} };
 	}
 
-	const transactionsRows = await db
+	const adminPagadorId =
+		userIds.length === 1 ? await getAdminPagadorId(userIds[0]) : null;
+
+	if (userIds.length === 1 && !adminPagadorId) {
+		return { categories: [], transactionsByCategory: {} };
+	}
+
+	const userIdCondition =
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds);
+
+	const whereConditions = [
+		userIdCondition,
+		eq(lancamentos.period, period),
+		...(adminPagadorId ? [eq(lancamentos.pagadorId, adminPagadorId)] : []),
+		inArray(categorias.type, ["despesa", "receita"]),
+		or(
+			isNull(lancamentos.note),
+			and(
+				sql`${lancamentos.note} != ${INITIAL_BALANCE_NOTE}`,
+				sql`${
+					lancamentos.note
+				} NOT LIKE ${`${ACCOUNT_AUTO_INVOICE_NOTE_PREFIX}%`}`,
+			),
+		),
+	];
+
+	const transactionsRows = await dbRead
 		.select({
 			id: lancamentos.id,
 			name: lancamentos.name,
@@ -66,23 +93,7 @@ export async function fetchPurchasesByCategory(
 		.innerJoin(categorias, eq(lancamentos.categoriaId, categorias.id))
 		.leftJoin(cartoes, eq(lancamentos.cartaoId, cartoes.id))
 		.leftJoin(contas, eq(lancamentos.contaId, contas.id))
-		.where(
-			and(
-				eq(lancamentos.userId, userId),
-				eq(lancamentos.period, period),
-				eq(lancamentos.pagadorId, adminPagadorId),
-				inArray(categorias.type, ["despesa", "receita"]),
-				or(
-					isNull(lancamentos.note),
-					and(
-						sql`${lancamentos.note} != ${INITIAL_BALANCE_NOTE}`,
-						sql`${
-							lancamentos.note
-						} NOT LIKE ${`${ACCOUNT_AUTO_INVOICE_NOTE_PREFIX}%`}`,
-					),
-				),
-			),
-		)
+		.where(and(...whereConditions))
 		.orderBy(desc(lancamentos.purchaseDate));
 
 	const transactionsByCategory: Record<string, CategoryTransaction[]> = {};

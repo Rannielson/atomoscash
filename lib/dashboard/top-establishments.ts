@@ -1,11 +1,11 @@
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { cartoes, contas, lancamentos } from "@/db/schema";
 import {
 	ACCOUNT_AUTO_INVOICE_NOTE_PREFIX,
 	INITIAL_BALANCE_NOTE,
 } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { getAdminPagadorId } from "@/lib/pagadores/get-admin-id";
 
 export type TopEstablishment = {
@@ -35,15 +35,26 @@ const shouldIncludeEstablishment = (name: string) => {
 };
 
 export async function fetchTopEstablishments(
-	userId: string,
+	userIds: string[],
 	period: string,
 ): Promise<TopEstablishmentsData> {
-	const adminPagadorId = await getAdminPagadorId(userId);
-	if (!adminPagadorId) {
+	if (userIds.length === 0) {
 		return { establishments: [] };
 	}
 
-	const rows = await db
+	const adminPagadorId =
+		userIds.length === 1 ? await getAdminPagadorId(userIds[0]) : null;
+
+	if (userIds.length === 1 && !adminPagadorId) {
+		return { establishments: [] };
+	}
+
+	const userIdCondition =
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds);
+
+	const rows = await dbRead
 		.select({
 			name: lancamentos.name,
 			totalAmount: sql<number>`coalesce(sum(${lancamentos.amount}), 0)`,
@@ -55,10 +66,10 @@ export async function fetchTopEstablishments(
 		.leftJoin(contas, eq(lancamentos.contaId, contas.id))
 		.where(
 			and(
-				eq(lancamentos.userId, userId),
+				userIdCondition,
 				eq(lancamentos.period, period),
 				eq(lancamentos.transactionType, "Despesa"),
-				eq(lancamentos.pagadorId, adminPagadorId),
+				...(adminPagadorId ? [eq(lancamentos.pagadorId, adminPagadorId)] : []),
 				or(
 					isNull(lancamentos.note),
 					and(

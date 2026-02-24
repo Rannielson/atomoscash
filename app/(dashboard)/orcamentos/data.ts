@@ -105,8 +105,11 @@ export async function fetchBudgetsForUser(
 		);
 	}
 
+	type BudgetWithCategoria = (typeof budgetRows)[number] & {
+		categoria?: { id: string; name: string; icon: string | null } | null;
+	};
 	const budgets = budgetRows
-		.map((budget: Orcamento) => ({
+		.map((budget: BudgetWithCategoria) => ({
 			id: budget.id,
 			amount: toNumber(budget.amount),
 			spent: totalsByCategory.get(budget.categoriaId ?? "") ?? 0,

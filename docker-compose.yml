@@ -21,7 +21,7 @@ services:
   # Serviço: PostgreSQL (Banco de dados local)
   # ============================================
   db:
-    image: postgres:18-alpine
+    image: timescale/timescaledb:latest-pg18
     container_name: openmonetis_postgres
     restart: unless-stopped
 
@@ -31,18 +31,30 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-openmonetis_db}
       # Configurações de performance
       POSTGRES_INITDB_ARGS: "-E UTF8 --locale=C"
+      # Réplica: senha do repuser (para streaming replication)
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-openmonetis_repl}
 
     ports:
       # Mapeia porta 5432 do container para 5432 do host
-      # Útil para conectar com ferramentas externas (ex: DBeaver, pgAdmin)
       - "${DB_PORT:-5432}:5432"
 
     volumes:
-      # Volume nomeado para persistência de dados
-      # Os dados sobrevivem ao restart do container
       - postgres_data:/var/lib/postgresql/data
-      # Script de inicialização (cria extensão pgcrypto automaticamente)
       - ./scripts/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./scripts/postgres/01-replication-pg-hba.sh:/docker-entrypoint-initdb.d/01-replication-pg-hba.sh:ro
+
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=4
+      - -c
+      - max_replication_slots=4
+      - -c
+      - listen_addresses=*
+      - -c
+      - synchronous_commit=off
 
     healthcheck:
       test:
@@ -58,8 +70,35 @@ services:
     networks:
       - openmonetis_network
 
-    # Descomentar para ativar logs de queries (debug)
-    # command: ["postgres", "-c", "log_statement=all"]
+  # ============================================
+  # Serviço: Réplica de leitura (TimescaleDB)
+  # ============================================
+  db-replica:
+    image: timescale/timescaledb:latest-pg18
+    container_name: openmonetis_postgres_replica
+    restart: unless-stopped
+
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      PRIMARY_HOST: db
+      REPLICA_SLOT: replica_1_slot
+      PGPASSWORD: ${REPLICATION_PASSWORD:-openmonetis_repl}
+
+    ports:
+      - "5433:5432"
+
+    volumes:
+      - postgres_replica_data:/var/lib/postgresql/data
+      - ./scripts/postgres/replica-entrypoint.sh:/replica-entrypoint.sh:ro
+
+    entrypoint: ["/bin/bash", "/replica-entrypoint.sh"]
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    networks:
+      - openmonetis_network
 
   # ============================================
   # Serviço: Aplicação Next.js
@@ -81,9 +120,9 @@ services:
       NODE_ENV: production
 
       # DATABASE_URL do .env
-      # Banco local: use host "db" (serviço Docker)
-      # Banco remoto: use a URL completa do provider
       DATABASE_URL: ${DATABASE_URL}
+      # Réplica para leituras (opcional; se não definido, usa primary)
+      DATABASE_READ_URL: ${DATABASE_READ_URL:-}
 
       # Outras variáveis de ambiente necessárias
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET}
@@ -150,6 +189,9 @@ services:
 volumes:
   postgres_data:
     name: openmonetis_postgres_data
+    driver: local
+  postgres_replica_data:
+    name: openmonetis_postgres_replica_data
     driver: local
 
 # ============================================

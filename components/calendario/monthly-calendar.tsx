@@ -114,7 +114,8 @@ export function MonthlyCalendar({
 				defaultPagadorId={formOptions.defaultPagadorId}
 				contaOptions={formOptions.contaOptions}
 				cartaoOptions={formOptions.cartaoOptions}
-				categoriaOptions={formOptions.categoriaOptions}
+				chartOfAccountOptions={formOptions.chartOfAccountOptions}
+				chartOfAccountsTree={formOptions.chartOfAccountsTree}
 				estabelecimentos={formOptions.estabelecimentos}
 				defaultPeriod={period.period}
 				defaultPurchaseDate={createDate ?? undefined}

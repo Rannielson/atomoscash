@@ -30,7 +30,6 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { CategoryIcon } from "@/components/categorias/category-icon";
 import { EmptyState } from "@/components/empty-state";
 import MoneyValues from "@/components/money-values";
 import { TypeBadge } from "@/components/type-badge";
@@ -195,12 +194,17 @@ const buildColumns = ({
 							</span>
 							<Tooltip>
 								<TooltipTrigger asChild>
-									<span className="line-clamp-2 max-w-[160px] font-semibold truncate">
+									<button
+										type="button"
+										onClick={() => handleViewDetails(row.original)}
+										className="line-clamp-2 max-w-[160px] text-left font-semibold truncate hover:underline cursor-pointer"
+										title="Visualizar detalhes do lançamento"
+									>
 										{name}
-									</span>
+									</button>
 								</TooltipTrigger>
 								<TooltipContent side="top" className="max-w-xs">
-									{name}
+									{name} — Clique para visualizar
 								</TooltipContent>
 							</Tooltip>
 						</span>
@@ -298,7 +302,7 @@ const buildColumns = ({
 			header: "Transação",
 			cell: ({ row }) => {
 				const type =
-					row.original.categoriaName === "Saldo inicial"
+					row.original.chartOfAccountName === "Saldo inicial"
 						? "Saldo inicial"
 						: row.original.transactionType;
 
@@ -360,21 +364,34 @@ const buildColumns = ({
 			},
 		},
 		{
-			accessorKey: "categoriaName",
+			accessorKey: "chartOfAccountName",
 			header: "Categoria",
 			cell: ({ row }) => {
-				const { categoriaName, categoriaIcon } = row.original;
+				const { chartOfAccountName, chartOfAccountCode } = row.original;
 
-				if (!categoriaName) {
+				if (!chartOfAccountName) {
 					return <span className="text-muted-foreground">—</span>;
 				}
 
 				return (
-					<span className="flex items-center gap-2">
-						<CategoryIcon name={categoriaIcon} className="size-4" />
-						<span>{categoriaName}</span>
+					<span>
+						{chartOfAccountCode ? `${chartOfAccountCode} - ` : ""}
+						{chartOfAccountName}
 					</span>
 				);
+			},
+		},
+		{
+			accessorKey: "costCenterName",
+			header: "Centro de Custo",
+			cell: ({ row }) => {
+				const { costCenterName } = row.original;
+
+				if (!costCenterName) {
+					return <span className="text-muted-foreground">—</span>;
+				}
+
+				return <span>{costCenterName}</span>;
 			},
 		},
 		{
@@ -575,14 +592,14 @@ const buildColumns = ({
 									Editar
 								</DropdownMenuItem>
 							)}
-							{row.original.categoriaName !== "Pagamentos" &&
+							{row.original.chartOfAccountName !== "Pagamentos" &&
 								row.original.userId === currentUserId && (
 									<DropdownMenuItem onSelect={() => handleCopy(row.original)}>
 										<RiFileCopyLine className="size-4" />
 										Copiar
 									</DropdownMenuItem>
 								)}
-							{row.original.categoriaName !== "Pagamentos" &&
+							{row.original.chartOfAccountName !== "Pagamentos" &&
 								row.original.userId !== currentUserId && (
 									<DropdownMenuItem onSelect={() => handleImport(row.original)}>
 										<RiFileCopyLine className="size-4" />
@@ -649,7 +666,7 @@ type LancamentosTableProps = {
 	data: LancamentoItem[];
 	currentUserId: string;
 	pagadorFilterOptions?: LancamentoFilterOption[];
-	categoriaFilterOptions?: LancamentoFilterOption[];
+	chartOfAccountFilterOptions?: LancamentoFilterOption[];
 	contaCartaoFilterOptions?: ContaCartaoFilterOption[];
 	selectedPeriod?: string;
 	onCreate?: (type: "Despesa" | "Receita") => void;
@@ -673,7 +690,7 @@ export function LancamentosTable({
 	data,
 	currentUserId,
 	pagadorFilterOptions = [],
-	categoriaFilterOptions = [],
+	chartOfAccountFilterOptions = [],
 	contaCartaoFilterOptions = [],
 	selectedPeriod,
 	onCreate,
@@ -838,7 +855,7 @@ export function LancamentosTable({
 					{showFilters ? (
 						<LancamentosFilters
 							pagadorOptions={pagadorFilterOptions}
-							categoriaOptions={categoriaFilterOptions}
+							chartOfAccountOptions={chartOfAccountFilterOptions}
 							contaCartaoOptions={contaCartaoFilterOptions}
 							className="w-full lg:flex-1 lg:justify-end"
 							hideAdvancedFilters={hasOtherUserData}

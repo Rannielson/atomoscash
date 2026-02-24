@@ -18,10 +18,20 @@ export type LancamentoItem = {
 	cartaoId: string | null;
 	cartaoName: string | null;
 	cartaoLogo: string | null;
-	categoriaId: string | null;
-	categoriaName: string | null;
-	categoriaType: string | null;
-	categoriaIcon: string | null;
+	chartOfAccountId: string | null;
+	chartOfAccountCode: string | null;
+	chartOfAccountName: string | null;
+	chartOfAccountType: number | null;
+	costCenterId: string | null;
+	costCenterName: string | null;
+	placaOuChassi: string | null;
+	veiculoId: string | null;
+	/** Para DRE Risco por Origem: placa e nome do associado em vez do nome do prestador */
+	displayLabel?: string;
+	/** Quando veículo vinculado: dados para o detalhamento */
+	veiculoPlaca?: string | null;
+	veiculoModelo?: string | null;
+	veiculoNomeAssociado?: string | null;
 	installmentCount: number | null;
 	recurrenceCount: number | null;
 	currentInstallment: number | null;

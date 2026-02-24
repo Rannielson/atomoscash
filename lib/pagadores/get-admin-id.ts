@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { cache } from "react";
 import { pagadores } from "@/db/schema";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { PAGADOR_ROLE_ADMIN } from "@/lib/pagadores/constants";
 
 /**
@@ -10,7 +10,7 @@ import { PAGADOR_ROLE_ADMIN } from "@/lib/pagadores/constants";
  */
 export const getAdminPagadorId = cache(
 	async (userId: string): Promise<string | null> => {
-		const [row] = await db
+		const [row] = await dbRead
 			.select({ id: pagadores.id })
 			.from(pagadores)
 			.where(

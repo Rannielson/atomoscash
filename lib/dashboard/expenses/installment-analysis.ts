@@ -5,7 +5,7 @@ import {
 	INITIAL_BALANCE_NOTE,
 } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { PAGADOR_ROLE_ADMIN } from "@/lib/pagadores/constants";
 
 // Calcula a data de vencimento baseada no período e dia de vencimento do cartão
@@ -61,7 +61,7 @@ export async function fetchInstallmentAnalysis(
 	userId: string,
 ): Promise<InstallmentAnalysisData> {
 	// 1. Buscar todos os lançamentos parcelados não antecipados do pagador admin
-	const installmentRows = await db
+	const installmentRows = await dbRead
 		.select({
 			id: lancamentos.id,
 			seriesId: lancamentos.seriesId,

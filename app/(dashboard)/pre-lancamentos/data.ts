@@ -12,6 +12,11 @@ import {
 } from "@/db/schema";
 import { db } from "@/lib/db";
 import {
+	chartOfAccountsTreeToSluggedFilters,
+	getChartOfAccountsTree,
+} from "@/lib/api/chart-of-accounts";
+import { getCurrentCompany } from "@/lib/auth/company";
+import {
 	buildOptionSets,
 	buildSluggedFilters,
 	fetchLancamentoFilterSources,
@@ -136,11 +141,31 @@ export async function fetchInboxDialogData(userId: string): Promise<{
 	defaultPagadorId: string | null;
 	contaOptions: SelectOption[];
 	cartaoOptions: SelectOption[];
-	categoriaOptions: SelectOption[];
+	chartOfAccountOptions: SelectOption[];
+	chartOfAccountsTree: Awaited<ReturnType<typeof getChartOfAccountsTree>>;
 	estabelecimentos: string[];
 }> {
-	const filterSources = await fetchLancamentoFilterSources(userId);
-	const sluggedFilters = buildSluggedFilters(filterSources);
+	const [filterSources, companyContext] = await Promise.all([
+		fetchLancamentoFilterSources(userId),
+		getCurrentCompany(userId),
+	]);
+	const companyId = companyContext?.company.id ?? null;
+
+	let chartOfAccountsTree: Awaited<ReturnType<typeof getChartOfAccountsTree>> = [];
+	let chartOfAccountFiltersRaw: { id: string; label: string; slug: string; type: string | null }[] = [];
+	if (companyId) {
+		try {
+			chartOfAccountsTree = await getChartOfAccountsTree(companyId);
+			chartOfAccountFiltersRaw = chartOfAccountsTreeToSluggedFilters(chartOfAccountsTree);
+		} catch {
+			// API indisponível
+		}
+	}
+
+	const sluggedFilters = buildSluggedFilters({
+		...filterSources,
+		chartOfAccountFiltersRaw,
+	});
 
 	const {
 		pagadorOptions,
@@ -148,7 +173,7 @@ export async function fetchInboxDialogData(userId: string): Promise<{
 		defaultPagadorId,
 		contaOptions,
 		cartaoOptions,
-		categoriaOptions,
+		chartOfAccountOptions,
 	} = buildOptionSets({
 		...sluggedFilters,
 		pagadorRows: filterSources.pagadorRows,
@@ -189,7 +214,8 @@ export async function fetchInboxDialogData(userId: string): Promise<{
 		defaultPagadorId,
 		contaOptions,
 		cartaoOptions,
-		categoriaOptions,
+		chartOfAccountOptions,
+		chartOfAccountsTree,
 		estabelecimentos,
 	};
 }

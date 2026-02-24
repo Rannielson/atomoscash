@@ -25,7 +25,8 @@ export default async function Page() {
 				defaultPagadorId={dialogData.defaultPagadorId}
 				contaOptions={dialogData.contaOptions}
 				cartaoOptions={dialogData.cartaoOptions}
-				categoriaOptions={dialogData.categoriaOptions}
+				chartOfAccountOptions={dialogData.chartOfAccountOptions}
+				chartOfAccountsTree={dialogData.chartOfAccountsTree}
 				estabelecimentos={dialogData.estabelecimentos}
 				appLogoMap={appLogoMap}
 			/>

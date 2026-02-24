@@ -17,7 +17,7 @@ export function Logo({
 		return (
 			<Image
 				src="/logo_small.png"
-				alt="OpenMonetis"
+				alt="ÁtomosCash"
 				width={32}
 				height={32}
 				className={cn("object-contain", className)}
@@ -30,20 +30,15 @@ export function Logo({
 		<div className={cn("flex items-center gap-1.5 py-4", className)}>
 			<Image
 				src="/logo_small.png"
-				alt="OpenMonetis"
+				alt="ÁtomosCash"
 				width={28}
 				height={28}
 				className="object-contain"
 				priority
 			/>
-			<Image
-				src="/logo_text.png"
-				alt="OpenMonetis"
-				width={100}
-				height={32}
-				className="object-contain dark:invert"
-				priority
-			/>
+			<span className="text-base font-bold tracking-tight text-foreground">
+				ÁtomosCash
+			</span>
 			{showVersion && (
 				<span className="text-[10px] font-medium text-muted-foreground">
 					v{version}

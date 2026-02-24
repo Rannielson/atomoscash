@@ -2,7 +2,7 @@ import { RiBankLine } from "@remixicon/react";
 import PageDescription from "@/components/page-description";
 
 export const metadata = {
-	title: "Contas | OpenMonetis",
+	title: "Contas | ÁtomosCash",
 };
 
 export default function RootLayout({

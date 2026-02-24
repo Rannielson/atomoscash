@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, type SQL, sql } from "drizzle-orm";
 import { contas, lancamentos, pagadores } from "@/db/schema";
 import { INITIAL_BALANCE_NOTE } from "@/lib/accounts/constants";
 import { db } from "@/lib/db";
@@ -11,7 +11,10 @@ export type AccountSummaryData = {
 	totalExpenses: number;
 };
 
-export async function fetchAccountData(userId: string, contaId: string) {
+export async function fetchAccountData(userIds: string[], contaId: string) {
+	const contaUserIdCond =
+		userIds.length === 1 ? eq(contas.userId, userIds[0]) : inArray(contas.userId, userIds);
+
 	const account = await db.query.contas.findFirst({
 		columns: {
 			id: true,
@@ -22,14 +25,14 @@ export async function fetchAccountData(userId: string, contaId: string) {
 			logo: true,
 			note: true,
 		},
-		where: and(eq(contas.id, contaId), eq(contas.userId, userId)),
+		where: and(eq(contas.id, contaId), contaUserIdCond),
 	});
 
 	return account;
 }
 
 export async function fetchAccountSummary(
-	userId: string,
+	userIds: string[],
 	contaId: string,
 	selectedPeriod: string,
 ): Promise<AccountSummaryData> {
@@ -75,7 +78,9 @@ export async function fetchAccountSummary(
 		.innerJoin(pagadores, eq(lancamentos.pagadorId, pagadores.id))
 		.where(
 			and(
-				eq(lancamentos.userId, userId),
+				userIds.length === 1
+					? eq(lancamentos.userId, userIds[0])
+					: inArray(lancamentos.userId, userIds),
 				eq(lancamentos.contaId, contaId),
 				eq(lancamentos.period, selectedPeriod),
 				eq(lancamentos.isSettled, true),
@@ -101,7 +106,9 @@ export async function fetchAccountSummary(
 		.innerJoin(pagadores, eq(lancamentos.pagadorId, pagadores.id))
 		.where(
 			and(
-				eq(lancamentos.userId, userId),
+				userIds.length === 1
+					? eq(lancamentos.userId, userIds[0])
+					: inArray(lancamentos.userId, userIds),
 				eq(lancamentos.contaId, contaId),
 				lt(lancamentos.period, selectedPeriod),
 				eq(lancamentos.isSettled, true),
@@ -109,7 +116,7 @@ export async function fetchAccountSummary(
 			),
 		);
 
-	const account = await fetchAccountData(userId, contaId);
+	const account = await fetchAccountData(userIds, contaId);
 	if (!account) {
 		throw new Error("Account not found");
 	}
@@ -145,6 +152,7 @@ export async function fetchAccountLancamentos(
 			conta: true,
 			cartao: true,
 			categoria: true,
+			costCenter: true,
 		},
 		orderBy: desc(lancamentos.purchaseDate),
 	});

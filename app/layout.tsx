@@ -7,7 +7,7 @@ import { allFontVariables } from "@/public/fonts/font_index";
 import "./globals.css";
 
 export const metadata: Metadata = {
-	title: "OpenMonetis | Suas finanças, do seu jeito",
+	title: "ÁtomosCash | Suas finanças, do seu jeito",
 	description:
 		"Controle suas finanças pessoais de forma simples e transparente.",
 };
@@ -20,7 +20,7 @@ export default function RootLayout({
 	return (
 		<html lang="en" className={allFontVariables} suppressHydrationWarning>
 			<head>
-				<meta name="apple-mobile-web-app-title" content="OpenMonetis" />
+				<meta name="apple-mobile-web-app-title" content="ÁtomosCash" />
 			</head>
 			<body className="antialiased" suppressHydrationWarning>
 				<ThemeProvider attribute="class" defaultTheme="light">

@@ -33,8 +33,9 @@ export function getCategoryBgColor(index: number): string {
 /**
  * Gera iniciais a partir de um nome
  */
-export function buildCategoryInitials(value: string): string {
-	const parts = value.trim().split(/\s+/).filter(Boolean);
+export function buildCategoryInitials(value: string | undefined | null): string {
+	const str = value ?? "";
+	const parts = str.trim().split(/\s+/).filter(Boolean);
 	if (parts.length === 0) return "CT";
 	if (parts.length === 1) {
 		const firstPart = parts[0];

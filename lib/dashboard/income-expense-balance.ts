@@ -5,7 +5,7 @@ import {
 	INITIAL_BALANCE_NOTE,
 } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { getAdminPagadorId } from "@/lib/pagadores/get-admin-id";
 
 export type MonthData = {
@@ -64,18 +64,43 @@ const generateLast6Months = (currentPeriod: string): string[] => {
 };
 
 export async function fetchIncomeExpenseBalance(
-	userId: string,
+	userIds: string[],
 	currentPeriod: string,
 ): Promise<IncomeExpenseBalanceData> {
-	const adminPagadorId = await getAdminPagadorId(userId);
-	if (!adminPagadorId) {
+	if (userIds.length === 0) {
+		return { months: [] };
+	}
+
+	const adminPagadorId =
+		userIds.length === 1 ? await getAdminPagadorId(userIds[0]) : null;
+
+	if (userIds.length === 1 && !adminPagadorId) {
 		return { months: [] };
 	}
 
 	const periods = generateLast6Months(currentPeriod);
 
+	const userIdCondition =
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds);
+
+	const whereConditions = [
+		userIdCondition,
+		...(adminPagadorId ? [eq(lancamentos.pagadorId, adminPagadorId)] : []),
+		inArray(lancamentos.period, periods),
+		inArray(lancamentos.transactionType, ["Receita", "Despesa"]),
+		sql`(${lancamentos.note} IS NULL OR ${lancamentos.note} NOT LIKE ${`${ACCOUNT_AUTO_INVOICE_NOTE_PREFIX}%`})`,
+		or(
+			isNull(lancamentos.note),
+			ne(lancamentos.note, INITIAL_BALANCE_NOTE),
+			isNull(contas.excludeInitialBalanceFromIncome),
+			eq(contas.excludeInitialBalanceFromIncome, false),
+		),
+	];
+
 	// Single query: GROUP BY period + transactionType instead of 12 separate queries
-	const rows = await db
+	const rows = await dbRead
 		.select({
 			period: lancamentos.period,
 			transactionType: lancamentos.transactionType,
@@ -83,21 +108,7 @@ export async function fetchIncomeExpenseBalance(
 		})
 		.from(lancamentos)
 		.leftJoin(contas, eq(lancamentos.contaId, contas.id))
-		.where(
-			and(
-				eq(lancamentos.userId, userId),
-				eq(lancamentos.pagadorId, adminPagadorId),
-				inArray(lancamentos.period, periods),
-				inArray(lancamentos.transactionType, ["Receita", "Despesa"]),
-				sql`(${lancamentos.note} IS NULL OR ${lancamentos.note} NOT LIKE ${`${ACCOUNT_AUTO_INVOICE_NOTE_PREFIX}%`})`,
-				// Excluir saldos iniciais se a conta tiver o flag ativo
-				or(
-					ne(lancamentos.note, INITIAL_BALANCE_NOTE),
-					isNull(contas.excludeInitialBalanceFromIncome),
-					eq(contas.excludeInitialBalanceFromIncome, false),
-				),
-			),
-		)
+		.where(and(...whereConditions))
 		.groupBy(lancamentos.period, lancamentos.transactionType);
 
 	// Build lookup from query results
@@ -105,11 +116,11 @@ export async function fetchIncomeExpenseBalance(
 	for (const row of rows) {
 		if (!row.period) continue;
 		const entry = dataMap.get(row.period) ?? { income: 0, expense: 0 };
-		const total = Math.abs(toNumber(row.total));
+		const total = toNumber(row.total);
 		if (row.transactionType === "Receita") {
 			entry.income = total;
 		} else if (row.transactionType === "Despesa") {
-			entry.expense = total;
+			entry.expense = Math.max(0, -total);
 		}
 		dataMap.set(row.period, entry);
 	}

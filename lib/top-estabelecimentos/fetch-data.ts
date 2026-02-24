@@ -18,7 +18,7 @@ import {
 	ACCOUNT_AUTO_INVOICE_NOTE_PREFIX,
 	INITIAL_BALANCE_NOTE,
 } from "@/lib/accounts/constants";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { PAGADOR_ROLE_ADMIN } from "@/lib/pagadores/constants";
 import { safeToNumber } from "@/lib/utils/number";
 import { getPreviousPeriod } from "@/lib/utils/period";
@@ -78,7 +78,7 @@ export async function fetchTopEstabelecimentosData(
 	const startPeriod = periods[0];
 
 	// Fetch establishments with transaction count and total amount
-	const establishmentsData = await db
+	const establishmentsData = await dbRead
 		.select({
 			name: lancamentos.name,
 			count: count().as("count"),
@@ -100,6 +100,7 @@ export async function fetchTopEstabelecimentosData(
 					not(ilike(lancamentos.note, `${ACCOUNT_AUTO_INVOICE_NOTE_PREFIX}%`)),
 				),
 				or(
+					isNull(lancamentos.note),
 					ne(lancamentos.note, INITIAL_BALANCE_NOTE),
 					isNull(contas.excludeInitialBalanceFromIncome),
 					eq(contas.excludeInitialBalanceFromIncome, false),
@@ -115,7 +116,7 @@ export async function fetchTopEstabelecimentosData(
 		(e: (typeof establishmentsData)[0]) => e.name,
 	);
 
-	const categoriesByEstablishment = await db
+	const categoriesByEstablishment = await dbRead
 		.select({
 			establishmentName: lancamentos.name,
 			categoriaId: lancamentos.categoriaId,
@@ -135,7 +136,7 @@ export async function fetchTopEstabelecimentosData(
 		.groupBy(lancamentos.name, lancamentos.categoriaId);
 
 	// Fetch all category names
-	const allCategories = await db
+	const allCategories = await dbRead
 		.select({
 			id: categorias.id,
 			name: categorias.name,
@@ -186,7 +187,7 @@ export async function fetchTopEstabelecimentosData(
 	);
 
 	// Fetch top categories by spending
-	const topCategoriesData = await db
+	const topCategoriesData = await dbRead
 		.select({
 			categoriaId: lancamentos.categoriaId,
 			totalAmount: sum(lancamentos.amount).as("total"),
@@ -207,6 +208,7 @@ export async function fetchTopEstabelecimentosData(
 					not(ilike(lancamentos.note, `${ACCOUNT_AUTO_INVOICE_NOTE_PREFIX}%`)),
 				),
 				or(
+					isNull(lancamentos.note),
 					ne(lancamentos.note, INITIAL_BALANCE_NOTE),
 					isNull(contas.excludeInitialBalanceFromIncome),
 					eq(contas.excludeInitialBalanceFromIncome, false),

@@ -6,6 +6,8 @@ import {
 	useState,
 	useTransition,
 } from "react";
+import { RiCheckLine, RiTimeLine } from "@remixicon/react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
 	createLancamentoAction,
@@ -21,19 +23,21 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils/ui";
 import { useControlledState } from "@/hooks/use-controlled-state";
-import {
-	filterSecondaryPagadorOptions,
-	groupAndSortCategorias,
-} from "@/lib/lancamentos/categoria-helpers";
+import { filterSecondaryPagadorOptions } from "@/lib/lancamentos/categoria-helpers";
 import {
 	applyFieldDependencies,
 	buildLancamentoInitialState,
+	type ExpensePaymentStatus,
 } from "@/lib/lancamentos/form-helpers";
+import { isSinistrosAccount } from "@/lib/api/chart-of-accounts";
 import { BasicFieldsSection } from "./basic-fields-section";
 import { BoletoFieldsSection } from "./boleto-fields-section";
-import { CategorySection } from "./category-section";
+import { ChartOfAccountSection } from "./chart-of-account-section";
+import { CostCenterSection } from "./cost-center-section";
 import { ConditionSection } from "./condition-section";
+import { CustomInstallmentsSection } from "./custom-installments-section";
 import type {
 	FormState,
 	LancamentoDialogProps,
@@ -41,6 +45,7 @@ import type {
 import { NoteSection } from "./note-section";
 import { PagadorSection } from "./pagador-section";
 import { PaymentMethodSection } from "./payment-method-section";
+import { PlacaSinistroSection } from "./placa-sinistro-section";
 import { SplitAndSettlementSection } from "./split-settlement-section";
 
 export function LancamentoDialog({
@@ -53,7 +58,9 @@ export function LancamentoDialog({
 	defaultPagadorId,
 	contaOptions,
 	cartaoOptions,
-	categoriaOptions,
+	chartOfAccountOptions,
+	chartOfAccountsTree,
+	costCenterOptions = [],
 	estabelecimentos,
 	lancamento,
 	defaultPeriod,
@@ -67,9 +74,12 @@ export function LancamentoDialog({
 	isImporting = false,
 	defaultTransactionType,
 	forceShowTransactionType = false,
+	tenantId,
+	cooperativaCostCenterMap,
 	onSuccess,
 	onBulkEditRequest,
 }: LancamentoDialogProps) {
+	const router = useRouter();
 	const [dialogOpen, setDialogOpen] = useControlledState(
 		open,
 		false,
@@ -133,13 +143,14 @@ export function LancamentoDialog({
 		[splitPagadorOptions, primaryPagador],
 	);
 
-	const categoriaGroups = useMemo(() => {
-		const filtered = categoriaOptions.filter(
-			(option) =>
-				option.group?.toLowerCase() === formState.transactionType.toLowerCase(),
+	// type 1=Revenue (Receita), 2=Expense (Despesa) - group is "1" or "2"
+	const filteredChartOfAccountOptions = useMemo(() => {
+		const wantedType =
+			formState.transactionType === "Despesa" ? "2" : "1";
+		return chartOfAccountOptions.filter(
+			(opt) => opt.group === wantedType,
 		);
-		return groupAndSortCategorias(filtered);
-	}, [categoriaOptions, formState.transactionType]);
+	}, [chartOfAccountOptions, formState.transactionType]);
 
 	const totalAmount = useMemo(() => {
 		const parsed = Number.parseFloat(formState.amount);
@@ -189,6 +200,28 @@ export function LancamentoDialog({
 				return;
 			}
 
+			if (!formState.chartOfAccountId) {
+				const message = "Selecione o plano de contas.";
+				setErrorMessage(message);
+				toast.error(message);
+				return;
+			}
+
+			const isSinistros =
+				chartOfAccountsTree &&
+				chartOfAccountsTree.length > 0 &&
+				isSinistrosAccount(formState.chartOfAccountId, chartOfAccountsTree);
+			if (
+				isSinistros &&
+				(!formState.placaOuChassi?.trim() || formState.placaOuChassi.trim().length < 3)
+			) {
+				const message =
+					"Informe a placa ou chassi do veículo para despesas de sinistros.";
+				setErrorMessage(message);
+				toast.error(message);
+				return;
+			}
+
 			if (formState.isSplit && !formState.pagadorId) {
 				const message =
 					"Selecione o pagador principal para dividir o lançamento.";
@@ -215,6 +248,37 @@ export function LancamentoDialog({
 
 			const sanitizedAmount = Math.abs(amountValue);
 
+			const customInstallmentsPayload =
+				isExpenseWizard &&
+				formState.expensePaymentStatus === "provisioned" &&
+				formState.condition === "Parcelado" &&
+				formState.customInstallments?.length
+					? formState.customInstallments
+							.filter(
+								(i) =>
+									(Number.parseFloat(i.amount) || 0) > 0 &&
+									i.dueDate,
+							)
+							.map((i) => ({
+								amount: Number.parseFloat(i.amount) || 0,
+								dueDate: i.dueDate,
+							}))
+					: undefined;
+
+			if (customInstallmentsPayload?.length) {
+				const customSum = customInstallmentsPayload.reduce(
+					(s, i) => s + i.amount,
+					0,
+				);
+				if (customSum > sanitizedAmount + 0.01) {
+					const message =
+						"O valor total das parcelas não pode superar o valor do lançamento.";
+					setErrorMessage(message);
+					toast.error(message);
+					return;
+				}
+			}
+
 			const payload = {
 				purchaseDate: formState.purchaseDate,
 				period: formState.period,
@@ -236,7 +300,10 @@ export function LancamentoDialog({
 					: undefined,
 				contaId: formState.contaId,
 				cartaoId: formState.cartaoId,
-				categoriaId: formState.categoriaId,
+				chartOfAccountId: formState.chartOfAccountId,
+				costCenterId: formState.costCenterId || undefined,
+				placaOuChassi: formState.placaOuChassi?.trim() || undefined,
+				veiculoId: formState.veiculoId || undefined,
 				note: formState.note.trim() || undefined,
 				isSettled:
 					formState.paymentMethod === "Cartão de crédito"
@@ -260,6 +327,7 @@ export function LancamentoDialog({
 					formState.boletoPaymentDate
 						? formState.boletoPaymentDate
 						: undefined,
+				customInstallments: customInstallmentsPayload,
 			};
 
 			startTransition(async () => {
@@ -268,6 +336,7 @@ export function LancamentoDialog({
 
 					if (result.success) {
 						toast.success(result.message);
+						router.refresh();
 						onSuccess?.();
 						setDialogOpen(false);
 						return;
@@ -286,7 +355,7 @@ export function LancamentoDialog({
 					onBulkEditRequest({
 						id: lancamento?.id ?? "",
 						name: formState.name.trim(),
-						categoriaId: formState.categoriaId,
+						chartOfAccountId: formState.chartOfAccountId,
 						note: formState.note.trim() || "",
 						pagadorId: formState.pagadorId,
 						contaId: formState.contaId,
@@ -312,6 +381,7 @@ export function LancamentoDialog({
 
 				if (result.success) {
 					toast.success(result.message);
+					router.refresh();
 					onSuccess?.();
 					setDialogOpen(false);
 					return;
@@ -329,6 +399,7 @@ export function LancamentoDialog({
 			setDialogOpen,
 			onSuccess,
 			onBulkEditRequest,
+			router,
 		],
 	);
 
@@ -336,6 +407,30 @@ export function LancamentoDialog({
 	const isImportMode = mode === "create" && Boolean(lancamento) && isImporting;
 	const isNewWithType =
 		mode === "create" && !lancamento && defaultTransactionType;
+
+	const isExpenseWizard =
+		isNewWithType && defaultTransactionType === "Despesa";
+
+	const showExpenseStep0 = isExpenseWizard && !formState.expensePaymentStatus;
+
+	const handleExpensePaymentChoice = useCallback(
+		(status: ExpensePaymentStatus) => {
+			setFormState((prev) => {
+				const firstContaId = contaOptions[0]?.value;
+				const firstChartId = filteredChartOfAccountOptions[0]?.value;
+				return {
+					...prev,
+					expensePaymentStatus: status,
+					isSettled: status === "paid",
+					paymentMethod: "Pix",
+					condition: "À vista",
+					contaId: firstContaId ?? prev.contaId,
+					chartOfAccountId: firstChartId ?? prev.chartOfAccountId,
+				};
+			});
+		},
+		[contaOptions, filteredChartOfAccountOptions],
+	);
 
 	const title =
 		mode === "create"
@@ -370,6 +465,67 @@ export function LancamentoDialog({
 	const disablePaymentMethod = Boolean(lockPaymentMethod && mode === "create");
 	const disableCartaoSelect = Boolean(lockCartaoSelection && mode === "create");
 
+	// Fluxo em 3 etapas (Nova Despesa / Nova Receita)
+	const useStepFlow = isExpenseWizard || (isNewWithType && defaultTransactionType === "Receita");
+	const amountNum = Number.parseFloat(formState.amount);
+	const hasValidAmount = !Number.isNaN(amountNum) && amountNum > 0;
+
+	const step1Complete =
+		Boolean(formState.purchaseDate) &&
+		Boolean(formState.period) &&
+		Boolean(formState.name?.trim()) &&
+		hasValidAmount;
+
+	const step2CostCenterComplete =
+		costCenterOptions.length === 0 ||
+		(formState.costCenterId !== undefined && formState.costCenterId !== null);
+	const step2ChartComplete = Boolean(formState.chartOfAccountId);
+	const showPlacaSinistro =
+		step2ChartComplete &&
+		chartOfAccountsTree &&
+		chartOfAccountsTree.length > 0 &&
+		isSinistrosAccount(formState.chartOfAccountId, chartOfAccountsTree);
+	const step2PlacaComplete =
+		!showPlacaSinistro ||
+		Boolean(formState.placaOuChassi?.trim() && formState.placaOuChassi.trim().length >= 3);
+	const step2Complete =
+		step2CostCenterComplete && step2ChartComplete && step2PlacaComplete;
+
+	const step2CostCenterUnlocked = step1Complete;
+	const step2ChartUnlocked = step1Complete && step2CostCenterComplete;
+
+	const isCartao = formState.paymentMethod === "Cartão de crédito";
+	const showConta =
+		!isCartao &&
+		["Pix", "Dinheiro", "Boleto", "Cartão de débito", "Pré-Pago | VR/VA", "Transferência bancária"].includes(
+			formState.paymentMethod,
+		);
+	const step3ContaComplete = isCartao
+		? Boolean(formState.cartaoId)
+		: showConta
+			? Boolean(formState.contaId)
+			: true;
+	const step3ConditionComplete =
+		formState.condition !== "Parcelado" || Boolean(formState.installmentCount);
+	const step3RecurrenceComplete =
+		formState.condition !== "Recorrente" || Boolean(formState.recurrenceCount);
+	const step3BoletoComplete =
+		formState.paymentMethod !== "Boleto" ||
+		(Boolean(formState.dueDate) &&
+			(!showPaymentDate || Boolean(formState.boletoPaymentDate)));
+
+	const step3Complete =
+		Boolean(formState.pagadorId) &&
+		Boolean(formState.paymentMethod) &&
+		step3ContaComplete &&
+		Boolean(formState.condition) &&
+		step3ConditionComplete &&
+		step3RecurrenceComplete &&
+		step3BoletoComplete;
+
+	const allRequiredComplete = step1Complete && step2Complete && step3Complete;
+	const canSubmit = !useStepFlow || allRequiredComplete;
+
 	return (
 		<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
 			{trigger ? <DialogTrigger asChild>{trigger}</DialogTrigger> : null}
@@ -383,24 +539,104 @@ export function LancamentoDialog({
 					className="space-y-2 -mx-6 max-h-[80vh] overflow-y-auto px-6 pb-1"
 					onSubmit={handleSubmit}
 				>
+					{showExpenseStep0 ? (
+						<div className="space-y-4 py-4">
+							<p className="text-sm text-muted-foreground">
+								Esta despesa já foi paga ou será provisionada?
+							</p>
+							<div className="flex gap-3">
+								<Button
+									type="button"
+									variant="outline"
+									className="flex-1 flex flex-col gap-2 h-auto py-4"
+									onClick={() => handleExpensePaymentChoice("paid")}
+								>
+									<RiCheckLine className="h-6 w-6" />
+									<span>Já foi pago</span>
+									<span className="text-xs font-normal text-muted-foreground">
+										Registrar pagamento já realizado
+									</span>
+								</Button>
+								<Button
+									type="button"
+									variant="outline"
+									className="flex-1 flex flex-col gap-2 h-auto py-4"
+									onClick={() => handleExpensePaymentChoice("provisioned")}
+								>
+									<RiTimeLine className="h-6 w-6" />
+									<span>Será provisionado</span>
+									<span className="text-xs font-normal text-muted-foreground">
+										Agendar para pagamento futuro
+									</span>
+								</Button>
+							</div>
+						</div>
+					) : (
+						<>
 					<BasicFieldsSection
 						formState={formState}
 						onFieldChange={handleFieldChange}
 						estabelecimentos={estabelecimentos}
+						isExpenseWizard={isExpenseWizard}
+						expensePaymentStatus={formState.expensePaymentStatus}
 					/>
 
-					<CategorySection
-						formState={formState}
-						onFieldChange={handleFieldChange}
-						categoriaOptions={categoriaOptions}
-						categoriaGroups={categoriaGroups}
-						isUpdateMode={isUpdateMode}
-						hideTransactionType={
-							Boolean(isNewWithType) && !forceShowTransactionType
-						}
-					/>
+					{/* Etapa 2: Centro de custo -> Plano de contas */}
+					<div
+						className={cn(
+							"space-y-2 transition-opacity",
+							useStepFlow && !step2CostCenterUnlocked &&
+								"pointer-events-none opacity-55",
+						)}
+					>
+						<CostCenterSection
+							formState={formState}
+							onFieldChange={handleFieldChange}
+							costCenterOptions={costCenterOptions}
+						/>
+					</div>
+					<div
+						className={cn(
+							"space-y-2 transition-opacity",
+							useStepFlow && !step2ChartUnlocked &&
+								"pointer-events-none opacity-55",
+						)}
+					>
+						{useStepFlow &&
+							!step2ChartUnlocked &&
+							costCenterOptions.length > 0 && (
+								<p className="text-xs text-muted-foreground">
+									Escolha o centro de custo acima para liberar o plano de
+									contas.
+								</p>
+							)}
+						<ChartOfAccountSection
+							formState={formState}
+							onFieldChange={handleFieldChange}
+							chartOfAccountOptions={filteredChartOfAccountOptions}
+							chartOfAccountsTree={chartOfAccountsTree}
+							isUpdateMode={isUpdateMode}
+							hideTransactionType={
+								Boolean(isNewWithType) && !forceShowTransactionType
+							}
+						/>
+					</div>
 
-					{!isUpdateMode ? (
+					{showPlacaSinistro && tenantId && (
+						<div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3">
+							<p className="text-xs font-medium text-primary">
+								Vincule esta despesa ao veículo (obrigatório para sinistros)
+							</p>
+							<PlacaSinistroSection
+								formState={formState}
+								onFieldChange={handleFieldChange}
+								tenantId={tenantId}
+								cooperativaCostCenterMap={cooperativaCostCenterMap}
+							/>
+						</div>
+					)}
+
+					{!isUpdateMode && !isExpenseWizard ? (
 						<SplitAndSettlementSection
 							formState={formState}
 							onFieldChange={handleFieldChange}
@@ -408,45 +644,70 @@ export function LancamentoDialog({
 						/>
 					) : null}
 
-					<PagadorSection
-						formState={formState}
-						onFieldChange={handleFieldChange}
-						pagadorOptions={pagadorOptions}
-						secondaryPagadorOptions={secondaryPagadorOptions}
-						totalAmount={totalAmount}
-					/>
-
-					<PaymentMethodSection
-						formState={formState}
-						onFieldChange={handleFieldChange}
-						contaOptions={contaOptions}
-						cartaoOptions={cartaoOptions}
-						isUpdateMode={isUpdateMode}
-						disablePaymentMethod={disablePaymentMethod}
-						disableCartaoSelect={disableCartaoSelect}
-					/>
-
-					{showDueDate ? (
-						<BoletoFieldsSection
+					{/* Etapa 3: Usuário lançamento, Forma de pagamento, Conta, Condição, Anotação */}
+					<div
+						className={cn(
+							"space-y-2 transition-opacity",
+							useStepFlow && !step2Complete &&
+								"pointer-events-none opacity-55",
+						)}
+					>
+						{useStepFlow && !step2Complete && (
+							<p className="text-xs text-muted-foreground">
+								Preencha o centro de custo e o plano de contas para continuar.
+							</p>
+						)}
+						<PagadorSection
 							formState={formState}
 							onFieldChange={handleFieldChange}
-							showPaymentDate={showPaymentDate}
+							pagadorOptions={pagadorOptions}
+							secondaryPagadorOptions={secondaryPagadorOptions}
+							totalAmount={totalAmount}
+							isExpenseWizard={isExpenseWizard}
 						/>
-					) : null}
 
-					{!isUpdateMode ? (
-						<ConditionSection
+						<PaymentMethodSection
 							formState={formState}
 							onFieldChange={handleFieldChange}
-							showInstallments={showInstallments}
-							showRecurrence={showRecurrence}
+							contaOptions={contaOptions}
+							cartaoOptions={cartaoOptions}
+							isUpdateMode={isUpdateMode}
+							disablePaymentMethod={disablePaymentMethod}
+							disableCartaoSelect={disableCartaoSelect}
 						/>
-					) : null}
 
-					<NoteSection
-						formState={formState}
-						onFieldChange={handleFieldChange}
-					/>
+						{showDueDate ? (
+							<BoletoFieldsSection
+								formState={formState}
+								onFieldChange={handleFieldChange}
+								showPaymentDate={showPaymentDate}
+							/>
+						) : null}
+
+						{!isUpdateMode ? (
+							<ConditionSection
+								formState={formState}
+								onFieldChange={handleFieldChange}
+								showInstallments={showInstallments}
+								showRecurrence={showRecurrence}
+							/>
+						) : null}
+
+						{isExpenseWizard &&
+						formState.expensePaymentStatus === "provisioned" &&
+						showInstallments ? (
+							<CustomInstallmentsSection
+								formState={formState}
+								onFieldChange={handleFieldChange}
+								totalAmount={totalAmount}
+							/>
+						) : null}
+
+						<NoteSection
+							formState={formState}
+							onFieldChange={handleFieldChange}
+						/>
+					</div>
 
 					{errorMessage ? (
 						<p className="text-sm text-destructive">{errorMessage}</p>
@@ -461,10 +722,20 @@ export function LancamentoDialog({
 						>
 							Cancelar
 						</Button>
-						<Button type="submit" disabled={isPending}>
+						<Button
+							type="submit"
+							disabled={isPending || !canSubmit}
+							title={
+								!canSubmit && useStepFlow
+									? "Preencha todos os campos obrigatórios para salvar"
+									: undefined
+							}
+						>
 							{isPending ? "Salvando..." : submitLabel}
 						</Button>
 					</DialogFooter>
+					</>
+					)}
 				</form>
 			</DialogContent>
 		</Dialog>

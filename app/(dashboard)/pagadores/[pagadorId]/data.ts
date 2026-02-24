@@ -1,9 +1,10 @@
 import { and, desc, eq, type SQL } from "drizzle-orm";
 import {
 	cartoes,
-	categorias,
+	chartOfAccounts,
 	compartilhamentosPagador,
 	contas,
+	costCenters,
 	lancamentos,
 	pagadores,
 	user as usersTable,
@@ -77,22 +78,25 @@ export async function fetchPagadorLancamentos(filters: SQL[]) {
 			pagador: pagadores,
 			conta: contas,
 			cartao: cartoes,
-			categoria: categorias,
+			chartOfAccount: chartOfAccounts,
+			costCenter: costCenters,
 		})
 		.from(lancamentos)
 		.leftJoin(pagadores, eq(lancamentos.pagadorId, pagadores.id))
 		.leftJoin(contas, eq(lancamentos.contaId, contas.id))
 		.leftJoin(cartoes, eq(lancamentos.cartaoId, cartoes.id))
-		.leftJoin(categorias, eq(lancamentos.categoriaId, categorias.id))
+		.leftJoin(chartOfAccounts, eq(lancamentos.chartOfAccountId, chartOfAccounts.id))
+		.leftJoin(costCenters, eq(lancamentos.costCenterId, costCenters.id))
 		.where(and(...filters))
 		.orderBy(desc(lancamentos.purchaseDate), desc(lancamentos.createdAt));
 
 	// Transformar resultado para o formato esperado
-	return lancamentoRows.map((row: any) => ({
+	return lancamentoRows.map((row: { lancamento: unknown; pagador: unknown; conta: unknown; cartao: unknown; chartOfAccount: unknown; costCenter: unknown }) => ({
 		...row.lancamento,
 		pagador: row.pagador,
 		conta: row.conta,
 		cartao: row.cartao,
-		categoria: row.categoria,
+		chartOfAccount: row.chartOfAccount,
+		costCenter: row.costCenter,
 	}));
 }

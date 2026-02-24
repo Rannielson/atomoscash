@@ -1,12 +1,13 @@
 import { FontProvider } from "@/components/font-provider";
-import { SiteHeader } from "@/components/header-dashboard";
 import { PrivacyProvider } from "@/components/privacy-provider";
-import { AppSidebar } from "@/components/sidebar/app-sidebar";
-import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { DashboardClientShellWrapper } from "./dashboard-client-shell-wrapper";
 import { getUserSession } from "@/lib/auth/server";
+import { canManageUsers, getDataScope } from "@/lib/auth/company";
 import { fetchDashboardNotifications } from "@/lib/dashboard/notifications";
 import { fetchPagadoresWithAccess } from "@/lib/pagadores/access";
 import { PAGADOR_ROLE_ADMIN } from "@/lib/pagadores/constants";
+import { USE_MOCK_DATA } from "@/lib/mock/constants";
+import { getMockLayoutData } from "@/lib/mock/layout-data";
 import { fetchUserFontPreferences } from "@/lib/preferences/fonts";
 import { parsePeriodParam } from "@/lib/utils/period";
 import { fetchPendingInboxCount } from "./pre-lancamentos/data";
@@ -18,36 +19,67 @@ export default async function DashboardLayout({
 	children: React.ReactNode;
 	searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }>) {
-	const session = await getUserSession();
-	const pagadoresList = await fetchPagadoresWithAccess(session.user.id);
-
-	// Encontrar o pagador admin do usuário
-	const adminPagador = pagadoresList.find(
-		(p) => p.role === PAGADOR_ROLE_ADMIN && p.userId === session.user.id,
-	);
-
-	// Buscar notificações para o período atual
-	const resolvedSearchParams = searchParams ? await searchParams : undefined;
-	const periodoParam = resolvedSearchParams?.periodo;
-	const singlePeriodoParam =
-		typeof periodoParam === "string"
-			? periodoParam
-			: Array.isArray(periodoParam)
-				? periodoParam[0]
-				: null;
-	const { period: currentPeriod } = parsePeriodParam(
-		singlePeriodoParam ?? null,
-	);
-	const notificationsSnapshot = await fetchDashboardNotifications(
-		session.user.id,
-		currentPeriod,
-	);
-
-	// Buscar contagem de pré-lançamentos pendentes e preferências de fonte
-	const [preLancamentosCount, fontPrefs] = await Promise.all([
-		fetchPendingInboxCount(session.user.id),
-		fetchUserFontPreferences(session.user.id),
-	]);
+	let session;
+	let pagadoresList;
+	let adminPagador;
+	let notificationsSnapshot;
+	let preLancamentosCount;
+	let fontPrefs;
+	let userRole: import("@/lib/auth/constants").CompanyUserRole | null = null;
+	let showManageUsers = false;
+	if (USE_MOCK_DATA) {
+		const resolvedSearchParams = searchParams ? await searchParams : undefined;
+		const periodoParam = resolvedSearchParams?.periodo;
+		const singlePeriodoParam =
+			typeof periodoParam === "string"
+				? periodoParam
+				: Array.isArray(periodoParam)
+					? periodoParam[0]
+					: null;
+		const { period: currentPeriod } = parsePeriodParam(
+			singlePeriodoParam ?? null,
+		);
+		const layoutData = getMockLayoutData(currentPeriod);
+		session = layoutData.session;
+		pagadoresList = layoutData.pagadoresList;
+		adminPagador = layoutData.adminPagador;
+		notificationsSnapshot = layoutData.notificationsSnapshot;
+		preLancamentosCount = layoutData.preLancamentosCount;
+		fontPrefs = layoutData.fontPrefs;
+		showManageUsers = true; // Mock: simula admin para mostrar Organização
+	} else {
+		session = await getUserSession();
+		const scope = await getDataScope(session.user.id);
+		userRole = scope.role;
+		showManageUsers =
+			!!scope.role && canManageUsers(scope.role) ||
+			session.user.email?.toLowerCase() === "admin@demo.local";
+		pagadoresList = await fetchPagadoresWithAccess(scope.userIds, session.user.id);
+		adminPagador = pagadoresList.find(
+			(p) => p.role === PAGADOR_ROLE_ADMIN && p.userId === session.user.id,
+		);
+		const resolvedSearchParams = searchParams ? await searchParams : undefined;
+		const periodoParam = resolvedSearchParams?.periodo;
+		const singlePeriodoParam =
+			typeof periodoParam === "string"
+				? periodoParam
+				: Array.isArray(periodoParam)
+					? periodoParam[0]
+					: null;
+		const { period: currentPeriod } = parsePeriodParam(
+			singlePeriodoParam ?? null,
+		);
+		notificationsSnapshot = await fetchDashboardNotifications(
+			scope.userIds,
+			currentPeriod,
+		);
+		const [count, prefs] = await Promise.all([
+			fetchPendingInboxCount(session.user.id),
+			fetchUserFontPreferences(session.user.id),
+		]);
+		preLancamentosCount = count;
+		fontPrefs = prefs;
+	}
 
 	return (
 		<FontProvider
@@ -55,30 +87,27 @@ export default async function DashboardLayout({
 			moneyFont={fontPrefs.moneyFont}
 		>
 			<PrivacyProvider>
-				<SidebarProvider>
-					<AppSidebar
-						user={{ ...session.user, image: session.user.image ?? null }}
-						pagadorAvatarUrl={adminPagador?.avatarUrl ?? null}
-						pagadores={pagadoresList.map((item) => ({
-							id: item.id,
-							name: item.name,
-							avatarUrl: item.avatarUrl,
-							canEdit: item.canEdit,
-						}))}
-						preLancamentosCount={preLancamentosCount}
-						variant="sidebar"
-					/>
-					<SidebarInset>
-						<SiteHeader notificationsSnapshot={notificationsSnapshot} />
-						<div className="flex flex-1 flex-col">
-							<div className="@container/main flex flex-1 flex-col gap-2">
-								<div className="flex flex-col gap-4 py-4 md:gap-6">
-									{children}
-								</div>
-							</div>
-						</div>
-					</SidebarInset>
-				</SidebarProvider>
+				<DashboardClientShellWrapper
+					user={{ ...session.user, image: session.user.image ?? null }}
+					pagadorAvatarUrl={adminPagador?.avatarUrl ?? null}
+					pagadores={pagadoresList.map((item) => ({
+						id: item.id,
+						name: item.name,
+						avatarUrl: item.avatarUrl,
+						canEdit: item.canEdit,
+					}))}
+					preLancamentosCount={preLancamentosCount}
+					showSuperAdmin={
+						USE_MOCK_DATA ||
+						(session?.user as { isSuperAdmin?: boolean } | undefined)
+							?.isSuperAdmin === true
+					}
+					userRole={userRole}
+					showManageUsers={showManageUsers}
+					notificationsSnapshot={notificationsSnapshot}
+				>
+					{children}
+				</DashboardClientShellWrapper>
 			</PrivacyProvider>
 		</FontProvider>
 	);

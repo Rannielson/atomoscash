@@ -6,6 +6,7 @@ import {
 	integer,
 	jsonb,
 	numeric,
+	pgEnum,
 	pgTable,
 	smallint,
 	text,
@@ -14,12 +15,26 @@ import {
 	uuid,
 } from "drizzle-orm/pg-core";
 
+export const companyStatusEnum = pgEnum("company_status", [
+	"active",
+	"suspended",
+	"cancelled",
+]);
+
+export const companyUserRoleEnum = pgEnum("company_user_role", [
+	"registration_only",
+	"view_only",
+	"view_and_registration",
+	"administrator",
+]);
+
 export const user = pgTable("user", {
 	id: text("id").primaryKey(),
 	name: text("name").notNull(),
 	email: text("email").notNull().unique(),
 	emailVerified: boolean("emailVerified").notNull(),
 	image: text("image"),
+	isSuperAdmin: boolean("is_super_admin").notNull().default(false),
 	createdAt: timestamp("createdAt", {
 		mode: "date",
 		withTimezone: true,
@@ -29,6 +44,111 @@ export const user = pgTable("user", {
 		withTimezone: true,
 	}).notNull(),
 });
+
+export const companies = pgTable(
+	"companies",
+	{
+		id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+		corporateName: text("corporate_name").notNull(),
+		cnpj: text("cnpj").notNull().unique(),
+		street: text("street").notNull(),
+		number: text("number").notNull(),
+		complement: text("complement"),
+		neighborhood: text("neighborhood").notNull(),
+		city: text("city").notNull(),
+		state: text("state").notNull(),
+		zipCode: text("zip_code").notNull(),
+		email: text("email").notNull(),
+		phone: text("phone"),
+		status: companyStatusEnum("status").notNull().default("active"),
+		legalRepresentativeName: text("legal_representative_name").notNull(),
+		legalRepresentativeCpf: text("legal_representative_cpf").notNull(),
+		slug: text("slug").unique().notNull(),
+		createdAt: timestamp("created_at", {
+			mode: "date",
+			withTimezone: true,
+		})
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", {
+			mode: "date",
+			withTimezone: true,
+		})
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => ({
+		statusIdx: index("companies_status_idx").on(table.status),
+		slugIdx: uniqueIndex("companies_slug_idx").on(table.slug),
+	}),
+);
+
+export const companyUsers = pgTable(
+	"company_users",
+	{
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		companyId: uuid("company_id")
+			.notNull()
+			.references(() => companies.id, { onDelete: "cascade" }),
+		role: companyUserRoleEnum("role").notNull(),
+		isActive: boolean("is_active").notNull().default(true),
+		createdAt: timestamp("created_at", {
+			mode: "date",
+			withTimezone: true,
+		})
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => ({
+		pk: uniqueIndex("company_users_pk").on(table.userId, table.companyId),
+		companyIdx: index("company_users_company_id_idx").on(table.companyId),
+	}),
+);
+
+export const companyUserProfiles = pgTable(
+	"company_user_profiles",
+	{
+		id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		companyId: uuid("company_id")
+			.notNull()
+			.references(() => companies.id, { onDelete: "cascade" }),
+		fullName: text("full_name").notNull(),
+		cpf: text("cpf").notNull(),
+		rg: text("rg"),
+		street: text("street").notNull(),
+		number: text("number").notNull(),
+		complement: text("complement"),
+		neighborhood: text("neighborhood").notNull(),
+		city: text("city").notNull(),
+		state: text("state").notNull(),
+		zipCode: text("zip_code").notNull(),
+		phone: text("phone"),
+		email: text("email").notNull(),
+		createdAt: timestamp("created_at", {
+			mode: "date",
+			withTimezone: true,
+		})
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", {
+			mode: "date",
+			withTimezone: true,
+		})
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => ({
+		userCompanyIdx: uniqueIndex("company_user_profiles_user_company_idx").on(
+			table.userId,
+			table.companyId,
+		),
+	}),
+);
 
 export const account = pgTable("account", {
 	id: text("id").primaryKey(),
@@ -185,6 +305,99 @@ export const categorias = pgTable(
 			table.userId,
 			table.type,
 		),
+	}),
+);
+
+/** Plano de Contas - gerenciado pelo backend (.NET), tenant-scoped */
+export const chartOfAccounts = pgTable("chart_of_accounts", {
+	id: uuid("id").primaryKey(),
+	code: text("code").notNull(),
+	name: text("name").notNull(),
+	type: integer("type").notNull(), // 1=Revenue, 2=Expense
+	isReducerAccount: boolean("is_reducer_account").notNull().default(false),
+	parentAccountId: uuid("parent_account_id"),
+	tenantId: uuid("tenant_id").notNull(),
+	createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
+		.notNull(),
+	updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }),
+	isActive: boolean("is_active").notNull().default(true),
+});
+
+/** Centro de Custo - cadastro independente do Plano de Contas, company-scoped */
+export const costCenters = pgTable(
+	"cost_centers",
+	{
+		id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+		name: text("name").notNull(),
+		alertThreshold: numeric("alert_threshold", { precision: 12, scale: 2 }),
+		companyId: uuid("company_id")
+			.notNull()
+			.references(() => companies.id, { onDelete: "cascade" }),
+		createdAt: timestamp("created_at", {
+			mode: "date",
+			withTimezone: true,
+		})
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", {
+			mode: "date",
+			withTimezone: true,
+		})
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => ({
+		companyIdx: index("cost_centers_company_id_idx").on(table.companyId),
+	}),
+);
+
+/** Veículos - dados vindos da API Hinova, company-scoped */
+export const veiculos = pgTable(
+	"veiculos",
+	{
+		id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+		companyId: uuid("company_id")
+			.notNull()
+			.references(() => companies.id, { onDelete: "cascade" }),
+		placa: text("placa").notNull(),
+		chassi: text("chassi"),
+		codigoVeiculo: text("codigo_veiculo"),
+		anoModelo: text("ano_modelo"),
+		modelo: text("modelo"),
+		marca: text("marca"),
+		nomeAssociado: text("nome_associado"),
+		cpf: text("cpf"),
+		cidade: text("cidade"),
+		estado: text("estado"),
+		codigoFipe: text("codigo_fipe"),
+		valorFipe: numeric("valor_fipe", { precision: 12, scale: 2 }),
+		dataContrato: date("data_contrato", { mode: "date" }),
+		descricaoSituacao: text("descricao_situacao"),
+		codigoVoluntario: text("codigo_voluntario"),
+		nomeVoluntario: text("nome_voluntario"),
+		codigoCooperativa: text("codigo_cooperativa"),
+		createdAt: timestamp("created_at", {
+			mode: "date",
+			withTimezone: true,
+		})
+			.notNull()
+			.defaultNow(),
+		updatedAt: timestamp("updated_at", {
+			mode: "date",
+			withTimezone: true,
+		})
+			.notNull()
+			.defaultNow(),
+	},
+	(table) => ({
+		companyPlacaIdx: uniqueIndex("veiculos_company_placa_idx").on(
+			table.companyId,
+			table.placa,
+		),
+		companyCodigoVeiculoIdx: uniqueIndex("veiculos_company_codigo_veiculo_idx")
+			.on(table.companyId, table.codigoVeiculo)
+			.where(sql`${table.codigoVeiculo} IS NOT NULL`),
+		companyIdx: index("veiculos_company_id_idx").on(table.companyId),
 	}),
 );
 
@@ -346,6 +559,7 @@ export const orcamentos = pgTable(
 			onDelete: "cascade",
 			onUpdate: "cascade",
 		}),
+		chartOfAccountId: uuid("chart_of_account_id"),
 	},
 	(table) => ({
 		userIdPeriodIdx: index("orcamentos_user_id_period_idx").on(
@@ -404,7 +618,7 @@ export const insightsSalvos = pgTable(
 	}),
 );
 
-// ===================== OPENMONETIS COMPANION =====================
+// ===================== ÁTOMOSCASH COMPANION =====================
 
 export const tokensApi = pgTable(
 	"tokens_api",
@@ -516,6 +730,7 @@ export const antecipacoesParcelas = pgTable(
 		categoriaId: uuid("categoria_id").references(() => categorias.id, {
 			onDelete: "cascade",
 		}),
+		chartOfAccountId: uuid("chart_of_account_id"),
 		note: text("anotacao"),
 		userId: text("user_id")
 			.notNull()
@@ -580,8 +795,21 @@ export const lancamentos = pgTable(
 			onDelete: "cascade",
 			onUpdate: "cascade",
 		}),
+		chartOfAccountId: uuid("chart_of_account_id").references(
+			() => chartOfAccounts.id,
+			{ onDelete: "set null", onUpdate: "cascade" },
+		),
+		costCenterId: uuid("cost_center_id").references(() => costCenters.id, {
+			onDelete: "set null",
+			onUpdate: "cascade",
+		}),
 		pagadorId: uuid("pagador_id").references(() => pagadores.id, {
 			onDelete: "cascade",
+			onUpdate: "cascade",
+		}),
+		placaOuChassi: text("placa_ou_chassi"),
+		veiculoId: uuid("veiculo_id").references(() => veiculos.id, {
+			onDelete: "set null",
 			onUpdate: "cascade",
 		}),
 		seriesId: uuid("series_id"),
@@ -623,10 +851,49 @@ export const lancamentos = pgTable(
 			table.cartaoId,
 			table.period,
 		),
+		chartOfAccountIdIdx: index("lancamentos_chart_of_account_id_idx").on(
+			table.chartOfAccountId,
+		),
+		costCenterIdIdx: index("lancamentos_cost_center_id_idx").on(
+			table.costCenterId,
+		),
+		veiculoIdIdx: index("lancamentos_veiculo_id_idx").on(table.veiculoId),
 	}),
 );
 
-export const userRelations = relations(user, ({ many, one }) => ({
+export const companiesRelations = relations(companies, ({ many }) => ({
+	companyUsers: many(companyUsers),
+	companyUserProfiles: many(companyUserProfiles),
+	costCenters: many(costCenters),
+	veiculos: many(veiculos),
+}));
+
+export const companyUsersRelations = relations(companyUsers, ({ one }) => ({
+	user: one(user, {
+		fields: [companyUsers.userId],
+		references: [user.id],
+	}),
+	company: one(companies, {
+		fields: [companyUsers.companyId],
+		references: [companies.id],
+	}),
+}));
+
+export const companyUserProfilesRelations = relations(
+	companyUserProfiles,
+	({ one }) => ({
+		user: one(user, {
+			fields: [companyUserProfiles.userId],
+			references: [user.id],
+		}),
+		company: one(companies, {
+			fields: [companyUserProfiles.companyId],
+			references: [companies.id],
+		}),
+	}),
+);
+
+export const userRelations = relations(user, ({ many }) => ({
 	accounts: many(account),
 	sessions: many(session),
 	anotacoes: many(anotacoes),
@@ -640,6 +907,8 @@ export const userRelations = relations(user, ({ many, one }) => ({
 	antecipacoesParcelas: many(antecipacoesParcelas),
 	tokensApi: many(tokensApi),
 	preLancamentos: many(preLancamentos),
+	companyUsers: many(companyUsers),
+	companyUserProfiles: many(companyUserProfiles),
 }));
 
 export const accountRelations = relations(account, ({ one }) => ({
@@ -734,6 +1003,10 @@ export const orcamentosRelations = relations(orcamentos, ({ one }) => ({
 		fields: [orcamentos.categoriaId],
 		references: [categorias.id],
 	}),
+	chartOfAccount: one(chartOfAccounts, {
+		fields: [orcamentos.chartOfAccountId],
+		references: [chartOfAccounts.id],
+	}),
 }));
 
 export const anotacoesRelations = relations(anotacoes, ({ one }) => ({
@@ -785,6 +1058,14 @@ export const lancamentosRelations = relations(lancamentos, ({ one }) => ({
 		fields: [lancamentos.categoriaId],
 		references: [categorias.id],
 	}),
+	chartOfAccount: one(chartOfAccounts, {
+		fields: [lancamentos.chartOfAccountId],
+		references: [chartOfAccounts.id],
+	}),
+	costCenter: one(costCenters, {
+		fields: [lancamentos.costCenterId],
+		references: [costCenters.id],
+	}),
 	pagador: one(pagadores, {
 		fields: [lancamentos.pagadorId],
 		references: [pagadores.id],
@@ -793,6 +1074,26 @@ export const lancamentosRelations = relations(lancamentos, ({ one }) => ({
 		fields: [lancamentos.anticipationId],
 		references: [antecipacoesParcelas.id],
 	}),
+	veiculo: one(veiculos, {
+		fields: [lancamentos.veiculoId],
+		references: [veiculos.id],
+	}),
+}));
+
+export const veiculosRelations = relations(veiculos, ({ one, many }) => ({
+	company: one(companies, {
+		fields: [veiculos.companyId],
+		references: [companies.id],
+	}),
+	lancamentos: many(lancamentos),
+}));
+
+export const costCentersRelations = relations(costCenters, ({ one, many }) => ({
+	company: one(companies, {
+		fields: [costCenters.companyId],
+		references: [companies.id],
+	}),
+	lancamentos: many(lancamentos),
 }));
 
 export const antecipacoesParcRelations = relations(
@@ -817,6 +1118,12 @@ export const antecipacoesParcRelations = relations(
 	}),
 );
 
+export type Company = typeof companies.$inferSelect;
+export type NewCompany = typeof companies.$inferInsert;
+export type CompanyUser = typeof companyUsers.$inferSelect;
+export type NewCompanyUser = typeof companyUsers.$inferInsert;
+export type CompanyUserProfile = typeof companyUserProfiles.$inferSelect;
+export type NewCompanyUserProfile = typeof companyUserProfiles.$inferInsert;
 export type User = typeof user.$inferSelect;
 export type NewUser = typeof user.$inferInsert;
 export type Account = typeof account.$inferSelect;

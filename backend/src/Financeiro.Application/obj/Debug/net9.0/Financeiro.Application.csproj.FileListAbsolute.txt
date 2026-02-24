@@ -1,0 +1,16 @@
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/bin/Debug/net9.0/Financeiro.Application.deps.json
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/bin/Debug/net9.0/Financeiro.Application.dll
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/bin/Debug/net9.0/Financeiro.Application.pdb
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/bin/Debug/net9.0/Financeiro.Domain.dll
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/bin/Debug/net9.0/Financeiro.Domain.pdb
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/obj/Debug/net9.0/Financeiro.Application.csproj.AssemblyReference.cache
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/obj/Debug/net9.0/Financeiro.Application.GeneratedMSBuildEditorConfig.editorconfig
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/obj/Debug/net9.0/Financeiro.Application.AssemblyInfoInputs.cache
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/obj/Debug/net9.0/Financeiro.Application.AssemblyInfo.cs
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/obj/Debug/net9.0/Financeiro.Application.csproj.CoreCompileInputs.cache
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/obj/Debug/net9.0/Financeiro.Application.sourcelink.json
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/obj/Debug/net9.0/Financei.5CB47A28.Up2Date
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/obj/Debug/net9.0/Financeiro.Application.dll
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/obj/Debug/net9.0/refint/Financeiro.Application.dll
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/obj/Debug/net9.0/Financeiro.Application.pdb
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Application/obj/Debug/net9.0/ref/Financeiro.Application.dll

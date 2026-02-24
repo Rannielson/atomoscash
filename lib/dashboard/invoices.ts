@@ -1,8 +1,8 @@
-import { and, eq, ilike, isNotNull, sql } from "drizzle-orm";
+import { and, eq, ilike, inArray, isNotNull, sql } from "drizzle-orm";
 import { cartoes, faturas, lancamentos, pagadores } from "@/db/schema";
 import { ACCOUNT_AUTO_INVOICE_NOTE_PREFIX } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import {
 	INVOICE_PAYMENT_STATUS,
 	INVOICE_STATUS_VALUES,
@@ -75,10 +75,27 @@ const buildFallbackId = (cardId: string, period: string) =>
 	`${cardId}:${period}`;
 
 export async function fetchDashboardInvoices(
-	userId: string,
+	userIds: string[],
 	period: string,
 ): Promise<DashboardInvoicesSnapshot> {
-	const paymentRows = await db
+	if (userIds.length === 0) {
+		return { invoices: [], totalPending: 0 };
+	}
+
+	const lancamentosUserIdCond =
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds);
+	const faturasUserIdCond =
+		userIds.length === 1
+			? eq(faturas.userId, userIds[0])
+			: inArray(faturas.userId, userIds);
+	const cartoesUserIdCond =
+		userIds.length === 1
+			? eq(cartoes.userId, userIds[0])
+			: inArray(cartoes.userId, userIds);
+
+	const paymentRows = await dbRead
 		.select({
 			note: lancamentos.note,
 			purchaseDate: lancamentos.purchaseDate,
@@ -87,7 +104,7 @@ export async function fetchDashboardInvoices(
 		.from(lancamentos)
 		.where(
 			and(
-				eq(lancamentos.userId, userId),
+				lancamentosUserIdCond,
 				ilike(lancamentos.note, `${ACCOUNT_AUTO_INVOICE_NOTE_PREFIX}%`),
 			),
 		);
@@ -124,7 +141,7 @@ export async function fetchDashboardInvoices(
 	}
 
 	const [rows, breakdownRows] = await Promise.all([
-		db
+		dbRead
 			.select({
 				invoiceId: faturas.id,
 				cardId: cartoes.id,
@@ -144,7 +161,7 @@ export async function fetchDashboardInvoices(
 				faturas,
 				and(
 					eq(faturas.cartaoId, cartoes.id),
-					eq(faturas.userId, userId),
+					faturasUserIdCond,
 					eq(faturas.period, period),
 				),
 			)
@@ -152,11 +169,11 @@ export async function fetchDashboardInvoices(
 				lancamentos,
 				and(
 					eq(lancamentos.cartaoId, cartoes.id),
-					eq(lancamentos.userId, userId),
+					lancamentosUserIdCond,
 					eq(lancamentos.period, period),
 				),
 			)
-			.where(eq(cartoes.userId, userId))
+			.where(cartoesUserIdCond)
 			.groupBy(
 				faturas.id,
 				cartoes.id,
@@ -168,7 +185,7 @@ export async function fetchDashboardInvoices(
 				faturas.period,
 				faturas.paymentStatus,
 			),
-		db
+		dbRead
 			.select({
 				cardId: lancamentos.cartaoId,
 				period: lancamentos.period,
@@ -181,7 +198,7 @@ export async function fetchDashboardInvoices(
 			.leftJoin(pagadores, eq(lancamentos.pagadorId, pagadores.id))
 			.where(
 				and(
-					eq(lancamentos.userId, userId),
+					lancamentosUserIdCond,
 					eq(lancamentos.period, period),
 					isNotNull(lancamentos.cartaoId),
 				),

@@ -1,9 +1,8 @@
 import type { SQL } from "drizzle-orm";
-import { and, eq, ilike, isNotNull, or } from "drizzle-orm";
+import { and, eq, ilike, inArray, isNotNull, or } from "drizzle-orm";
 import type { SelectOption } from "@/components/lancamentos/types";
 import {
 	cartoes,
-	categorias,
 	contas,
 	lancamentos,
 	pagadores,
@@ -23,7 +22,6 @@ import {
 type PagadorRow = typeof pagadores.$inferSelect;
 type ContaRow = typeof contas.$inferSelect;
 type CartaoRow = typeof cartoes.$inferSelect;
-type CategoriaRow = typeof categorias.$inferSelect;
 
 export type ResolvedSearchParams =
 	| Record<string, string | string[] | undefined>
@@ -34,7 +32,7 @@ export type LancamentoSearchFilters = {
 	conditionFilter: string | null;
 	paymentFilter: string | null;
 	pagadorFilter: string | null;
-	categoriaFilter: string | null;
+	chartOfAccountFilter: string | null;
 	contaCartaoFilter: string | null;
 	searchFilter: string | null;
 };
@@ -50,9 +48,8 @@ type PagadorSluggedOption = BaseSluggedOption & {
 	avatarUrl: string | null;
 };
 
-type CategoriaSluggedOption = BaseSluggedOption & {
+type ChartOfAccountSluggedOption = BaseSluggedOption & {
 	type: string | null;
-	icon: string | null;
 };
 
 type ContaSluggedOption = BaseSluggedOption & {
@@ -68,14 +65,14 @@ type CartaoSluggedOption = BaseSluggedOption & {
 
 export type SluggedFilters = {
 	pagadorFiltersRaw: PagadorSluggedOption[];
-	categoriaFiltersRaw: CategoriaSluggedOption[];
+	chartOfAccountFiltersRaw: ChartOfAccountSluggedOption[];
 	contaFiltersRaw: ContaSluggedOption[];
 	cartaoFiltersRaw: CartaoSluggedOption[];
 };
 
 export type SlugMaps = {
 	pagador: Map<string, string>;
-	categoria: Map<string, string>;
+	chartOfAccount: Map<string, string>;
 	conta: Map<string, string>;
 	cartao: Map<string, string>;
 };
@@ -95,9 +92,9 @@ export type LancamentoOptionSets = {
 	defaultPagadorId: string | null;
 	contaOptions: SelectOption[];
 	cartaoOptions: SelectOption[];
-	categoriaOptions: SelectOption[];
+	chartOfAccountOptions: SelectOption[];
 	pagadorFilterOptions: FilterOption[];
-	categoriaFilterOptions: FilterOption[];
+	chartOfAccountFilterOptions: FilterOption[];
 	contaCartaoFilterOptions: ContaCartaoFilterOption[];
 };
 
@@ -119,7 +116,7 @@ export const extractLancamentoSearchFilters = (
 	conditionFilter: getSingleParam(params, "condicao"),
 	paymentFilter: getSingleParam(params, "pagamento"),
 	pagadorFilter: getSingleParam(params, "pagador"),
-	categoriaFilter: getSingleParam(params, "categoria"),
+	chartOfAccountFilter: getSingleParam(params, "plano"),
 	contaCartaoFilter: getSingleParam(params, "contaCartao"),
 	searchFilter: getSingleParam(params, "q"),
 });
@@ -172,42 +169,52 @@ export const toOption = (
 	accountType: accountType ?? null,
 });
 
-export const fetchLancamentoFilterSources = async (userId: string) => {
-	const [pagadorRows, contaRows, cartaoRows, categoriaRows] = await Promise.all(
-		[
-			db.query.pagadores.findMany({
-				where: eq(pagadores.userId, userId),
-			}),
-			db.query.contas.findMany({
-				where: (contas, { eq, and }) =>
-					and(eq(contas.userId, userId), eq(contas.status, "Ativa")),
-			}),
-			db.query.cartoes.findMany({
-				where: (cartoes, { eq, and }) =>
-					and(eq(cartoes.userId, userId), eq(cartoes.status, "Ativo")),
-			}),
-			db.query.categorias.findMany({
-				where: eq(categorias.userId, userId),
-			}),
-		],
-	);
+function userIdsWhere<T extends { userId: string }>(
+	table: T,
+	op: { eq: (col: unknown, val: string) => unknown; or: (...args: unknown[]) => unknown },
+	userIds: string[],
+) {
+	if (userIds.length === 0) return op.eq(table.userId, "");
+	if (userIds.length === 1) return op.eq(table.userId, userIds[0]);
+	return op.or(...userIds.map((id) => op.eq(table.userId, id)));
+}
 
-	return { pagadorRows, contaRows, cartaoRows, categoriaRows };
+export const fetchLancamentoFilterSources = async (
+	userIds: string | string[],
+) => {
+	const ids = Array.isArray(userIds) ? userIds : [userIds];
+	const [pagadorRows, contaRows, cartaoRows] = await Promise.all([
+		db.query.pagadores.findMany({
+			where: (p, op) => userIdsWhere(p, op, ids),
+		}),
+		db.query.contas.findMany({
+			where: (c, op) =>
+				op.and(userIdsWhere(c, op, ids), op.eq(c.status, "Ativa")),
+		}),
+		db.query.cartoes.findMany({
+			where: (cartoes, op) =>
+				op.and(
+					userIdsWhere(cartoes, op, ids),
+					op.eq(cartoes.status, "Ativo"),
+				),
+		}),
+	]);
+
+	return { pagadorRows, contaRows, cartaoRows };
 };
 
 export const buildSluggedFilters = ({
 	pagadorRows,
-	categoriaRows,
+	chartOfAccountFiltersRaw,
 	contaRows,
 	cartaoRows,
 }: {
 	pagadorRows: PagadorRow[];
-	categoriaRows: CategoriaRow[];
+	chartOfAccountFiltersRaw: ChartOfAccountSluggedOption[];
 	contaRows: ContaRow[];
 	cartaoRows: CartaoRow[];
 }): SluggedFilters => {
 	const pagadorSlugger = createSlugGenerator();
-	const categoriaSlugger = createSlugGenerator();
 	const contaCartaoSlugger = createSlugGenerator();
 
 	const pagadorFiltersRaw = pagadorRows.map((pagador) => {
@@ -218,17 +225,6 @@ export const buildSluggedFilters = ({
 			slug: pagadorSlugger(label),
 			role: pagador.role ?? null,
 			avatarUrl: pagador.avatarUrl ?? null,
-		};
-	});
-
-	const categoriaFiltersRaw = categoriaRows.map((categoria) => {
-		const label = normalizeLabel(categoria.name);
-		return {
-			id: categoria.id,
-			label,
-			slug: categoriaSlugger(label),
-			type: categoria.type ?? null,
-			icon: categoria.icon ?? null,
 		};
 	});
 
@@ -257,7 +253,7 @@ export const buildSluggedFilters = ({
 
 	return {
 		pagadorFiltersRaw,
-		categoriaFiltersRaw,
+		chartOfAccountFiltersRaw,
 		contaFiltersRaw,
 		cartaoFiltersRaw,
 	};
@@ -265,12 +261,14 @@ export const buildSluggedFilters = ({
 
 export const buildSlugMaps = ({
 	pagadorFiltersRaw,
-	categoriaFiltersRaw,
+	chartOfAccountFiltersRaw,
 	contaFiltersRaw,
 	cartaoFiltersRaw,
 }: SluggedFilters): SlugMaps => ({
 	pagador: new Map(pagadorFiltersRaw.map(({ slug, id }) => [slug, id])),
-	categoria: new Map(categoriaFiltersRaw.map(({ slug, id }) => [slug, id])),
+	chartOfAccount: new Map(
+		chartOfAccountFiltersRaw.map(({ slug, id }) => [slug, id]),
+	),
 	conta: new Map(contaFiltersRaw.map(({ slug, id }) => [slug, id])),
 	cartao: new Map(cartaoFiltersRaw.map(({ slug, id }) => [slug, id])),
 });
@@ -296,7 +294,7 @@ const buildSearchPattern = (value: string | null) =>
 	value ? `%${value.trim().replace(/\s+/g, "%")}%` : null;
 
 export const buildLancamentoWhere = ({
-	userId,
+	userIds,
 	period,
 	filters,
 	slugMaps,
@@ -304,7 +302,7 @@ export const buildLancamentoWhere = ({
 	accountId,
 	pagadorId,
 }: {
-	userId: string;
+	userIds: string[];
 	period: string;
 	filters: LancamentoSearchFilters;
 	slugMaps: SlugMaps;
@@ -312,10 +310,12 @@ export const buildLancamentoWhere = ({
 	accountId?: string;
 	pagadorId?: string;
 }): SQL[] => {
-	const where: SQL[] = [
-		eq(lancamentos.userId, userId),
-		eq(lancamentos.period, period),
-	];
+	const userIdCondition =
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds);
+
+	const where: SQL[] = [userIdCondition, eq(lancamentos.period, period)];
 
 	if (pagadorId) {
 		where.push(eq(lancamentos.pagadorId, pagadorId));
@@ -348,10 +348,10 @@ export const buildLancamentoWhere = ({
 		}
 	}
 
-	if (filters.categoriaFilter) {
-		const id = slugMaps.categoria.get(filters.categoriaFilter);
+	if (filters.chartOfAccountFilter) {
+		const id = slugMaps.chartOfAccount.get(filters.chartOfAccountFilter);
 		if (id) {
-			where.push(eq(lancamentos.categoriaId, id));
+			where.push(eq(lancamentos.chartOfAccountId, id));
 		}
 	}
 
@@ -385,11 +385,24 @@ export const buildLancamentoWhere = ({
 	return where;
 };
 
+type ChartOfAccountRow = { id: string; code: string; name: string; type: number };
+
+type CostCenterRow = { id: string; name: string };
+
+type VeiculoRow = {
+	placa: string | null;
+	modelo: string | null;
+	nomeAssociado: string | null;
+	nomeVoluntario: string | null;
+};
+
 type LancamentoRowWithRelations = typeof lancamentos.$inferSelect & {
 	pagador?: PagadorRow | null;
 	conta?: ContaRow | null;
 	cartao?: CartaoRow | null;
-	categoria?: CategoriaRow | null;
+	chartOfAccount?: ChartOfAccountRow | null;
+	costCenter?: CostCenterRow | null;
+	veiculo?: VeiculoRow | null;
 };
 
 export const mapLancamentosData = (rows: LancamentoRowWithRelations[]) =>
@@ -413,10 +426,10 @@ export const mapLancamentosData = (rows: LancamentoRowWithRelations[]) =>
 		cartaoId: item.cartaoId ?? null,
 		cartaoName: item.cartao?.name ?? null,
 		cartaoLogo: item.cartao?.logo ?? null,
-		categoriaId: item.categoriaId ?? null,
-		categoriaName: item.categoria?.name ?? null,
-		categoriaType: item.categoria?.type ?? null,
-		categoriaIcon: item.categoria?.icon ?? null,
+		chartOfAccountId: item.chartOfAccountId ?? null,
+		chartOfAccountCode: item.chartOfAccount?.code ?? null,
+		chartOfAccountName: item.chartOfAccount?.name ?? null,
+		chartOfAccountType: item.chartOfAccount?.type ?? null,
 		installmentCount: item.installmentCount ?? null,
 		recurrenceCount: item.recurrenceCount ?? null,
 		currentInstallment: item.currentInstallment ?? null,
@@ -432,8 +445,16 @@ export const mapLancamentosData = (rows: LancamentoRowWithRelations[]) =>
 		seriesId: item.seriesId ?? null,
 		readonly:
 			Boolean(item.note?.startsWith(ACCOUNT_AUTO_INVOICE_NOTE_PREFIX)) ||
-			item.categoria?.name === "Saldo inicial" ||
-			item.categoria?.name === "Pagamentos",
+			item.chartOfAccount?.name === "Saldo inicial" ||
+			item.chartOfAccount?.name === "Pagamentos",
+		costCenterId: item.costCenterId ?? null,
+		costCenterName: item.costCenter?.name ?? null,
+		placaOuChassi: item.placaOuChassi ?? null,
+		veiculoId: item.veiculoId ?? null,
+		veiculoPlaca: item.veiculo?.placa ?? item.placaOuChassi ?? null,
+		veiculoModelo: item.veiculo?.modelo ?? null,
+		veiculoNomeAssociado:
+			item.veiculo?.nomeAssociado ?? item.veiculo?.nomeVoluntario ?? null,
 	}));
 
 const sortByLabel = <T extends { label: string }>(items: T[]) =>
@@ -443,7 +464,7 @@ const sortByLabel = <T extends { label: string }>(items: T[]) =>
 
 export const buildOptionSets = ({
 	pagadorFiltersRaw,
-	categoriaFiltersRaw,
+	chartOfAccountFiltersRaw,
 	contaFiltersRaw,
 	cartaoFiltersRaw,
 	pagadorRows,
@@ -506,14 +527,14 @@ export const buildOptionSets = ({
 		),
 	);
 
-	const categoriaOptions = sortByLabel(
-		categoriaFiltersRaw.map(({ id, label, type, slug, icon }) =>
-			toOption(id, label, undefined, type, slug, undefined, undefined, icon),
+	const chartOfAccountOptions = sortByLabel(
+		chartOfAccountFiltersRaw.map(({ id, label, type, slug }) =>
+			toOption(id, label, undefined, type, slug),
 		),
 	);
 
-	const categoriaFilterOptions = sortByLabel(
-		categoriaFiltersRaw.map(({ slug, label, icon }) => ({ slug, label, icon })),
+	const chartOfAccountFilterOptions = sortByLabel(
+		chartOfAccountFiltersRaw.map(({ slug, label }) => ({ slug, label })),
 	);
 
 	const contaCartaoFilterOptions = sortByLabel(
@@ -536,9 +557,9 @@ export const buildOptionSets = ({
 		defaultPagadorId,
 		contaOptions,
 		cartaoOptions,
-		categoriaOptions,
+		chartOfAccountOptions,
 		pagadorFilterOptions,
-		categoriaFilterOptions,
+		chartOfAccountFilterOptions,
 		contaCartaoFilterOptions,
 	};
 };

@@ -2,7 +2,7 @@ import { RiBankCard2Line } from "@remixicon/react";
 import PageDescription from "@/components/page-description";
 
 export const metadata = {
-	title: "Cartões | OpenMonetis",
+	title: "Cartões | ÁtomosCash",
 };
 
 export default function RootLayout({

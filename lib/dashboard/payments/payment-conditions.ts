@@ -1,11 +1,11 @@
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { lancamentos } from "@/db/schema";
 import {
 	ACCOUNT_AUTO_INVOICE_NOTE_PREFIX,
 	INITIAL_BALANCE_NOTE,
 } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { getAdminPagadorId } from "@/lib/pagadores/get-admin-id";
 
 export type PaymentConditionSummary = {
@@ -20,15 +20,26 @@ export type PaymentConditionsData = {
 };
 
 export async function fetchPaymentConditions(
-	userId: string,
+	userIds: string[],
 	period: string,
 ): Promise<PaymentConditionsData> {
-	const adminPagadorId = await getAdminPagadorId(userId);
-	if (!adminPagadorId) {
+	if (userIds.length === 0) {
 		return { conditions: [] };
 	}
 
-	const rows = await db
+	const adminPagadorId =
+		userIds.length === 1 ? await getAdminPagadorId(userIds[0]) : null;
+
+	if (userIds.length === 1 && !adminPagadorId) {
+		return { conditions: [] };
+	}
+
+	const userIdCondition =
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds);
+
+	const rows = await dbRead
 		.select({
 			condition: lancamentos.condition,
 			totalAmount: sql<number>`coalesce(sum(${lancamentos.amount}), 0)`,
@@ -37,10 +48,10 @@ export async function fetchPaymentConditions(
 		.from(lancamentos)
 		.where(
 			and(
-				eq(lancamentos.userId, userId),
+				userIdCondition,
 				eq(lancamentos.period, period),
 				eq(lancamentos.transactionType, "Despesa"),
-				eq(lancamentos.pagadorId, adminPagadorId),
+				...(adminPagadorId ? [eq(lancamentos.pagadorId, adminPagadorId)] : []),
 				or(
 					isNull(lancamentos.note),
 					and(

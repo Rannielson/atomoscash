@@ -2,7 +2,7 @@ import { RiTodoLine } from "@remixicon/react";
 import PageDescription from "@/components/page-description";
 
 export const metadata = {
-	title: "Anotações | OpenMonetis",
+	title: "Anotações | ÁtomosCash",
 };
 
 export default function RootLayout({

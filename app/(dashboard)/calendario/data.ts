@@ -1,4 +1,9 @@
 import { and, eq, gte, lte, ne, or } from "drizzle-orm";
+import {
+	chartOfAccountsTreeToSluggedFilters,
+	getChartOfAccountsTree,
+} from "@/lib/api/chart-of-accounts";
+import { getCurrentCompany } from "@/lib/auth/company";
 import { getRecentEstablishmentsAction } from "@/app/(dashboard)/lancamentos/actions";
 import type {
 	CalendarData,
@@ -86,7 +91,8 @@ export const fetchCalendarData = async ({
 				pagador: true,
 				conta: true,
 				cartao: true,
-				categoria: true,
+				chartOfAccount: true,
+				costCenter: true,
 			},
 		}),
 		db.query.cartoes.findMany({
@@ -195,7 +201,24 @@ export const fetchCalendarData = async ({
 		return a.date.localeCompare(b.date);
 	});
 
-	const sluggedFilters = buildSluggedFilters(filterSources);
+	const companyContext = await getCurrentCompany(userId);
+	const companyId = companyContext?.company.id ?? null;
+
+	let chartOfAccountsTree: Awaited<ReturnType<typeof getChartOfAccountsTree>> = [];
+	let chartOfAccountFiltersRaw: { id: string; label: string; slug: string; type: string | null }[] = [];
+	if (companyId) {
+		try {
+			chartOfAccountsTree = await getChartOfAccountsTree(companyId);
+			chartOfAccountFiltersRaw = chartOfAccountsTreeToSluggedFilters(chartOfAccountsTree);
+		} catch {
+			// API indisponível
+		}
+	}
+
+	const sluggedFilters = buildSluggedFilters({
+		...filterSources,
+		chartOfAccountFiltersRaw,
+	});
 	const optionSets = buildOptionSets({
 		...sluggedFilters,
 		pagadorRows: filterSources.pagadorRows,
@@ -211,7 +234,8 @@ export const fetchCalendarData = async ({
 			defaultPagadorId: optionSets.defaultPagadorId,
 			contaOptions: optionSets.contaOptions,
 			cartaoOptions: optionSets.cartaoOptions,
-			categoriaOptions: optionSets.categoriaOptions,
+			chartOfAccountOptions: optionSets.chartOfAccountOptions,
+			chartOfAccountsTree,
 			estabelecimentos,
 		},
 	};

@@ -4,7 +4,7 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { categorias, lancamentos, pagadores } from "@/db/schema";
 import { ACCOUNT_AUTO_INVOICE_NOTE_PREFIX } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { PAGADOR_ROLE_ADMIN } from "@/lib/pagadores/constants";
 import { CATEGORY_COLORS } from "@/lib/utils/category-colors";
 
@@ -38,7 +38,7 @@ const CHART_COLORS = CATEGORY_COLORS;
 export async function fetchAllCategories(
 	userId: string,
 ): Promise<CategoryOption[]> {
-	const result = await db
+	const result = await dbRead
 		.select({
 			id: categorias.id,
 			name: categorias.name,
@@ -80,7 +80,7 @@ export async function fetchCategoryHistory(
 	const allCategories = await fetchAllCategories(userId);
 
 	// Fetch monthly data for ALL categories with transactions
-	const monthlyDataQuery = await db
+	const monthlyDataQuery = await dbRead
 		.select({
 			categoryId: categorias.id,
 			categoryName: categorias.name,

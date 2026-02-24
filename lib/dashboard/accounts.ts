@@ -1,8 +1,8 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { contas, lancamentos, pagadores } from "@/db/schema";
 import { INITIAL_BALANCE_NOTE } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { PAGADOR_ROLE_ADMIN } from "@/lib/pagadores/constants";
 
 type RawDashboardAccount = {
@@ -32,9 +32,16 @@ export type DashboardAccountsSnapshot = {
 };
 
 export async function fetchDashboardAccounts(
-	userId: string,
+	userIds: string[],
 ): Promise<DashboardAccountsSnapshot> {
-	const rows = await db
+	const lancamentoUserIdCond =
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds);
+	const contaUserIdCond =
+		userIds.length === 1 ? eq(contas.userId, userIds[0]) : inArray(contas.userId, userIds);
+
+	const rows = await dbRead
 		.select({
 			id: contas.id,
 			name: contas.name,
@@ -60,14 +67,14 @@ export async function fetchDashboardAccounts(
 			lancamentos,
 			and(
 				eq(lancamentos.contaId, contas.id),
-				eq(lancamentos.userId, userId),
+				lancamentoUserIdCond,
 				eq(lancamentos.isSettled, true),
 			),
 		)
 		.leftJoin(pagadores, eq(lancamentos.pagadorId, pagadores.id))
 		.where(
 			and(
-				eq(contas.userId, userId),
+				contaUserIdCond,
 				sql`(${lancamentos.id} IS NULL OR ${pagadores.role} = ${PAGADOR_ROLE_ADMIN})`,
 			),
 		)

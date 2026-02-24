@@ -13,17 +13,30 @@ export function BasicFieldsSection({
 	formState,
 	onFieldChange,
 	estabelecimentos,
+	isExpenseWizard,
+	expensePaymentStatus,
 }: Omit<BasicFieldsSectionProps, "monthOptions">) {
+	const dateLabel =
+		isExpenseWizard && expensePaymentStatus === "paid"
+			? "Data de pagamento"
+			: isExpenseWizard && expensePaymentStatus === "provisioned"
+				? "Data de vencimento"
+				: "Data da transação";
+	const datePlaceholder = dateLabel;
+
+	const nameLabel = isExpenseWizard ? "Fornecedor" : "Estabelecimento";
+	const namePlaceholder = isExpenseWizard ? "Ex.: Fornecedor" : "Ex.: Padaria";
+
 	return (
 		<>
 			<div className="flex w-full flex-col gap-2 md:flex-row">
 				<div className="w-1/2 space-y-1">
-					<Label htmlFor="purchaseDate">Data da transação</Label>
+					<Label htmlFor="purchaseDate">{dateLabel}</Label>
 					<DatePicker
 						id="purchaseDate"
 						value={formState.purchaseDate}
 						onChange={(value) => onFieldChange("purchaseDate", value)}
-						placeholder="Data da transação"
+						placeholder={datePlaceholder}
 						required
 					/>
 				</div>
@@ -40,13 +53,13 @@ export function BasicFieldsSection({
 
 			<div className="flex w-full flex-col gap-2 md:flex-row">
 				<div className="w-1/2 space-y-1">
-					<Label htmlFor="name">Estabelecimento</Label>
+					<Label htmlFor="name">{nameLabel}</Label>
 					<EstabelecimentoInput
 						id="name"
 						value={formState.name}
 						onChange={(value) => onFieldChange("name", value)}
 						estabelecimentos={estabelecimentos}
-						placeholder="Ex.: Padaria"
+						placeholder={namePlaceholder}
 						maxLength={20}
 						required
 					/>

@@ -1,5 +1,7 @@
 "use client";
+
 import { RiExpandDiagonalLine } from "@remixicon/react";
+import { cn } from "@/lib/utils/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	Card,
@@ -25,6 +27,10 @@ type WidgetProps = {
 	children: React.ReactNode;
 	icon: React.ReactElement;
 	action?: React.ReactNode;
+	/** Conteúdo do modal de detalhamento ao clicar no card */
+	detailContent?: React.ReactNode;
+	/** Se true, desabilita o clique para abrir o modal (ex: modo edição) */
+	disableDetailClick?: boolean;
 };
 
 export default function WidgetCard({
@@ -33,11 +39,20 @@ export default function WidgetCard({
 	icon,
 	children,
 	action,
+	detailContent,
+	disableDetailClick = false,
 }: WidgetProps) {
 	const contentRef = useRef<HTMLDivElement | null>(null);
 	const [hasOverflow, setHasOverflow] = useState(false);
 	const [isOpen, setIsOpen] = useState(false);
+	const [detailOpen, setDetailOpen] = useState(false);
 	const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+	const canOpenDetail =
+		Boolean(detailContent) && !disableDetailClick;
+	const handleCardClick = () => {
+		if (canOpenDetail) setDetailOpen(true);
+	};
 
 	const checkOverflow = useCallback(() => {
 		const el = contentRef.current;
@@ -74,7 +89,25 @@ export default function WidgetCard({
 	}, [checkOverflow]);
 
 	return (
-		<Card className="md:h-custom-height-1 relative h-auto md:overflow-hidden">
+		<Card
+			className={cn(
+				"md:h-custom-height-1 relative h-auto md:overflow-hidden",
+				canOpenDetail && "cursor-pointer transition-colors hover:bg-muted/50",
+			)}
+			onClick={canOpenDetail ? handleCardClick : undefined}
+			onKeyDown={
+				canOpenDetail
+					? (e) => {
+							if (e.key === "Enter" || e.key === " ") {
+								e.preventDefault();
+								handleCardClick();
+							}
+						}
+					: undefined
+			}
+			tabIndex={canOpenDetail ? 0 : undefined}
+			role={canOpenDetail ? "button" : undefined}
+		>
 			<CardHeader className="border-b [.border-b]:pb-2">
 				<div className="flex w-full items-start justify-between">
 					<div>
@@ -102,7 +135,10 @@ export default function WidgetCard({
 					<Button
 						variant="outline"
 						className="pointer-events-auto rounded-full text-xs dark:text-white"
-						onClick={() => setIsOpen(true)}
+						onClick={(e) => {
+							e.stopPropagation();
+							setIsOpen(true);
+						}}
 						aria-label="Expandir para ver todo o conteúdo"
 					>
 						Ver tudo <RiExpandDiagonalLine size={10} aria-hidden="true" />
@@ -126,6 +162,25 @@ export default function WidgetCard({
 					</div>
 				</DialogContent>
 			</Dialog>
+
+			{detailContent && (
+				<Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+					<DialogContent className="max-h-[85vh] w-full max-w-3xl overflow-hidden p-0">
+						<DialogHeader className="px-6 pt-4">
+							<DialogTitle className="flex items-center gap-2">
+								{icon}
+								<span>{title}</span>
+							</DialogTitle>
+							{subtitle ? (
+								<p className="text-muted-foreground text-sm">{subtitle}</p>
+							) : null}
+						</DialogHeader>
+						<div className="scrollbar-hide max-h-[calc(85vh-6rem)] overflow-y-auto px-6 pb-6">
+							{detailContent}
+						</div>
+					</DialogContent>
+				</Dialog>
+			)}
 		</Card>
 	);
 }

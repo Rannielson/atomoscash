@@ -6,7 +6,7 @@ import {
 } from "@/lib/accounts/constants";
 import type { CategoryType } from "@/lib/categorias/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { mapLancamentosData } from "@/lib/lancamentos/page-helpers";
 import { PAGADOR_ROLE_ADMIN } from "@/lib/pagadores/constants";
 import { getPreviousPeriod } from "@/lib/utils/period";
@@ -50,7 +50,7 @@ export async function fetchCategoryDetails(
 	categoryId: string,
 	period: string,
 ): Promise<CategoryDetailData | null> {
-	const category = await db.query.categorias.findFirst({
+	const category = await dbRead.query.categorias.findFirst({
 		where: and(eq(categorias.userId, userId), eq(categorias.id, categoryId)),
 	});
 
@@ -66,7 +66,7 @@ export async function fetchCategoryDetails(
 		sql`${lancamentos.note} NOT LIKE ${`${ACCOUNT_AUTO_INVOICE_NOTE_PREFIX}%`}`,
 	);
 
-	const currentRows = await db.query.lancamentos.findMany({
+	const currentRows = await dbRead.query.lancamentos.findMany({
 		where: and(
 			eq(lancamentos.userId, userId),
 			eq(lancamentos.categoriaId, categoryId),
@@ -105,7 +105,7 @@ export async function fetchCategoryDetails(
 		0,
 	);
 
-	const [previousTotalRow] = await db
+	const [previousTotalRow] = await dbRead
 		.select({
 			total: sql<number>`coalesce(sum(${lancamentos.amount}), 0)`,
 		})
@@ -122,6 +122,7 @@ export async function fetchCategoryDetails(
 				eq(lancamentos.period, previousPeriod),
 				// Excluir saldos iniciais se a conta tiver o flag ativo
 				or(
+					isNull(lancamentos.note),
 					ne(lancamentos.note, INITIAL_BALANCE_NOTE),
 					isNull(contas.excludeInitialBalanceFromIncome),
 					eq(contas.excludeInitialBalanceFromIncome, false),

@@ -1,0 +1,12 @@
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Domain/bin/Debug/net9.0/Financeiro.Domain.deps.json
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Domain/bin/Debug/net9.0/Financeiro.Domain.dll
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Domain/bin/Debug/net9.0/Financeiro.Domain.pdb
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Domain/obj/Debug/net9.0/Financeiro.Domain.GeneratedMSBuildEditorConfig.editorconfig
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Domain/obj/Debug/net9.0/Financeiro.Domain.AssemblyInfoInputs.cache
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Domain/obj/Debug/net9.0/Financeiro.Domain.AssemblyInfo.cs
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Domain/obj/Debug/net9.0/Financeiro.Domain.csproj.CoreCompileInputs.cache
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Domain/obj/Debug/net9.0/Financeiro.Domain.sourcelink.json
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Domain/obj/Debug/net9.0/Financeiro.Domain.dll
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Domain/obj/Debug/net9.0/refint/Financeiro.Domain.dll
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Domain/obj/Debug/net9.0/Financeiro.Domain.pdb
+/Users/rannielsonmax/apps/financeiro/backend/src/Financeiro.Domain/obj/Debug/net9.0/ref/Financeiro.Domain.dll

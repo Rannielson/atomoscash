@@ -15,7 +15,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { authClient, googleSignInAvailable } from "@/lib/auth/client";
 import { cn } from "@/lib/utils/ui";
-import { Logo } from "../logo";
 import { AuthErrorAlert } from "./auth-error-alert";
 import { AuthHeader } from "./auth-header";
 import AuthSidebar from "./auth-sidebar";
@@ -98,17 +97,19 @@ export function LoginForm({ className, ...props }: DivProps) {
 	}
 
 	return (
-		<div className={cn("flex flex-col gap-6", className)} {...props}>
-			<Logo className="mb-2" />
-			<Card className="overflow-hidden p-0">
-				<CardContent className="grid gap-0 p-0 md:grid-cols-[1.05fr_0.95fr]">
+		<div className={cn("flex w-full max-w-md flex-col gap-6 md:max-w-4xl", className)} {...props}>
+			<Card className="overflow-hidden border shadow-lg">
+				<CardContent className="grid gap-0 p-0 md:grid-cols-[1.1fr_1fr]">
 					<form
-						className="flex flex-col gap-6 p-6 md:p-8"
+						className="flex flex-col gap-6 p-8 md:p-10"
 						onSubmit={handleSubmit}
 						noValidate
 					>
-						<FieldGroup className="gap-4">
-							<AuthHeader title="Entrar no OpenMonetis" />
+						<FieldGroup className="gap-5">
+							<AuthHeader
+								title="Entrar"
+								description="Acesse sua conta para gerenciar suas finanças."
+							/>
 
 							<AuthErrorAlert error={error} />
 
@@ -169,10 +170,13 @@ export function LoginForm({ className, ...props }: DivProps) {
 								/>
 							</Field>
 
-							<FieldDescription className="text-center">
+							<FieldDescription className="text-center pt-1">
 								Não tem uma conta?{" "}
-								<a href="/signup" className="underline underline-offset-4">
-									Inscreva-se
+								<a
+									href="/signup"
+									className="font-medium text-primary underline underline-offset-4 hover:no-underline"
+								>
+									Criar conta
 								</a>
 							</FieldDescription>
 						</FieldGroup>
@@ -181,13 +185,6 @@ export function LoginForm({ className, ...props }: DivProps) {
 					<AuthSidebar />
 				</CardContent>
 			</Card>
-
-			{/* <AuthFooter /> */}
-			<FieldDescription className="text-center">
-				<a href="/" className="underline underline-offset-4">
-					Voltar para o site
-				</a>
-			</FieldDescription>
 		</div>
 	);
 }

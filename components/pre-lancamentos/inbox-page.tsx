@@ -25,7 +25,8 @@ interface InboxPageProps {
 	defaultPagadorId: string | null;
 	contaOptions: SelectOption[];
 	cartaoOptions: SelectOption[];
-	categoriaOptions: SelectOption[];
+	chartOfAccountOptions: SelectOption[];
+	chartOfAccountsTree?: import("@/lib/api/chart-of-accounts").ChartOfAccountTreeItem[];
 	estabelecimentos: string[];
 	appLogoMap: Record<string, string>;
 }
@@ -39,7 +40,8 @@ export function InboxPage({
 	defaultPagadorId,
 	contaOptions,
 	cartaoOptions,
-	categoriaOptions,
+	chartOfAccountOptions,
+	chartOfAccountsTree,
 	estabelecimentos,
 	appLogoMap,
 }: InboxPageProps) {
@@ -179,7 +181,7 @@ export function InboxPage({
 			<EmptyState
 				media={<RiInboxLine className="size-6 text-primary" />}
 				title={message}
-				description="As notificações capturadas pelo app OpenMonetis Companion aparecerão aqui. Saiba mais em Ajustes > Companion."
+				description="As notificações capturadas pelo app ÁtomosCash Companion aparecerão aqui. Saiba mais em Ajustes > Companion."
 			/>
 		</Card>
 	);
@@ -242,7 +244,8 @@ export function InboxPage({
 				defaultPagadorId={defaultPagadorId}
 				contaOptions={contaOptions}
 				cartaoOptions={cartaoOptions}
-				categoriaOptions={categoriaOptions}
+				chartOfAccountOptions={chartOfAccountOptions}
+				chartOfAccountsTree={chartOfAccountsTree}
 				estabelecimentos={estabelecimentos}
 				defaultPurchaseDate={defaultPurchaseDate}
 				defaultName={defaultName}

@@ -3,6 +3,11 @@ import { getRecentEstablishmentsAction } from "@/app/(dashboard)/lancamentos/act
 import { CategoryDetailHeader } from "@/components/categorias/category-detail-header";
 import { LancamentosPage } from "@/components/lancamentos/page/lancamentos-page";
 import MonthNavigation from "@/components/month-picker/month-navigation";
+import {
+	chartOfAccountsTreeToSluggedFilters,
+	getChartOfAccountsTree,
+} from "@/lib/api/chart-of-accounts";
+import { getCurrentCompany } from "@/lib/auth/company";
 import { getUserId } from "@/lib/auth/server";
 import { fetchCategoryDetails } from "@/lib/dashboard/categories/category-details";
 import {
@@ -46,16 +51,33 @@ export default async function Page({ params, searchParams }: PageProps) {
 		notFound();
 	}
 
-	const sluggedFilters = buildSluggedFilters(filterSources);
+	const companyContext = await getCurrentCompany(userId);
+	const companyId = companyContext?.company.id ?? null;
+
+	let chartOfAccountsTree: Awaited<ReturnType<typeof getChartOfAccountsTree>> = [];
+	let chartOfAccountFiltersRaw: { id: string; label: string; slug: string; type: string | null }[] = [];
+	if (companyId) {
+		try {
+			chartOfAccountsTree = await getChartOfAccountsTree(companyId);
+			chartOfAccountFiltersRaw = chartOfAccountsTreeToSluggedFilters(chartOfAccountsTree);
+		} catch {
+			// API indisponível
+		}
+	}
+
+	const sluggedFilters = buildSluggedFilters({
+		...filterSources,
+		chartOfAccountFiltersRaw,
+	});
 	const {
 		pagadorOptions,
 		splitPagadorOptions,
 		defaultPagadorId,
 		contaOptions,
 		cartaoOptions,
-		categoriaOptions,
+		chartOfAccountOptions,
 		pagadorFilterOptions,
-		categoriaFilterOptions,
+		chartOfAccountFilterOptions,
 		contaCartaoFilterOptions,
 	} = buildOptionSets({
 		...sluggedFilters,
@@ -85,9 +107,10 @@ export default async function Page({ params, searchParams }: PageProps) {
 				defaultPagadorId={defaultPagadorId}
 				contaOptions={contaOptions}
 				cartaoOptions={cartaoOptions}
-				categoriaOptions={categoriaOptions}
+				chartOfAccountOptions={chartOfAccountOptions}
+				chartOfAccountsTree={chartOfAccountsTree}
 				pagadorFilterOptions={pagadorFilterOptions}
-				categoriaFilterOptions={categoriaFilterOptions}
+				chartOfAccountFilterOptions={chartOfAccountFilterOptions}
 				contaCartaoFilterOptions={contaCartaoFilterOptions}
 				selectedPeriod={detail.period}
 				estabelecimentos={estabelecimentos}

@@ -342,7 +342,7 @@ export function CategoryHistoryWidget({ data }: CategoryHistoryWidgetProps) {
 						/>
 					</div>
 				) : (
-					<ChartContainer config={chartConfig} className="h-[450px] w-full">
+					<ChartContainer config={chartConfig} className="h-[450px] min-h-[280px] min-w-[200px] w-full">
 						<AreaChart
 							data={filteredChartData}
 							margin={{ top: 10, right: 20, left: 10, bottom: 0 }}

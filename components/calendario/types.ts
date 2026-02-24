@@ -54,7 +54,8 @@ export type CalendarFormOptions = {
 	defaultPagadorId: string | null;
 	contaOptions: SelectOption[];
 	cartaoOptions: SelectOption[];
-	categoriaOptions: SelectOption[];
+	chartOfAccountOptions: SelectOption[];
+	chartOfAccountsTree?: import("@/lib/api/chart-of-accounts").ChartOfAccountTreeItem[];
 	estabelecimentos: string[];
 };
 

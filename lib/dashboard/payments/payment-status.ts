@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { lancamentos } from "@/db/schema";
 import { ACCOUNT_AUTO_INVOICE_NOTE_PREFIX } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { getAdminPagadorId } from "@/lib/pagadores/get-admin-id";
 
 export type PaymentStatusCategory = {
@@ -23,16 +23,27 @@ const emptyCategory = (): PaymentStatusCategory => ({
 });
 
 export async function fetchPaymentStatus(
-	userId: string,
+	userIds: string[],
 	period: string,
 ): Promise<PaymentStatusData> {
-	const adminPagadorId = await getAdminPagadorId(userId);
-	if (!adminPagadorId) {
+	if (userIds.length === 0) {
 		return { income: emptyCategory(), expenses: emptyCategory() };
 	}
 
+	const adminPagadorId =
+		userIds.length === 1 ? await getAdminPagadorId(userIds[0]) : null;
+
+	if (userIds.length === 1 && !adminPagadorId) {
+		return { income: emptyCategory(), expenses: emptyCategory() };
+	}
+
+	const userIdCondition =
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds);
+
 	// Single query: GROUP BY transactionType instead of 2 separate queries
-	const rows = await db
+	const rows = await dbRead
 		.select({
 			transactionType: lancamentos.transactionType,
 			confirmed: sql<number>`
@@ -51,9 +62,9 @@ export async function fetchPaymentStatus(
 		.from(lancamentos)
 		.where(
 			and(
-				eq(lancamentos.userId, userId),
+				userIdCondition,
 				eq(lancamentos.period, period),
-				eq(lancamentos.pagadorId, adminPagadorId),
+				...(adminPagadorId ? [eq(lancamentos.pagadorId, adminPagadorId)] : []),
 				inArray(lancamentos.transactionType, ["Receita", "Despesa"]),
 				sql`(${lancamentos.note} IS NULL OR ${lancamentos.note} NOT LIKE ${`${ACCOUNT_AUTO_INVOICE_NOTE_PREFIX}%`})`,
 			),

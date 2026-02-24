@@ -94,9 +94,47 @@ export function LancamentoDetailsDialog({
 								/>
 
 								<DetailRow
-									label="Categoria"
-									value={lancamento.categoriaName ?? "—"}
+									label="Plano de contas"
+									value={
+										lancamento.chartOfAccountCode && lancamento.chartOfAccountName
+											? `${lancamento.chartOfAccountCode} - ${lancamento.chartOfAccountName}`
+											: (lancamento.chartOfAccountName ?? "—")
+									}
 								/>
+
+								{lancamento.costCenterName && (
+									<DetailRow
+										label="Centro de Custo"
+										value={lancamento.costCenterName}
+									/>
+								)}
+
+								{(lancamento.veiculoId ||
+									lancamento.veiculoPlaca ||
+									lancamento.veiculoModelo ||
+									lancamento.veiculoNomeAssociado) && (
+									<li className="flex flex-col gap-1">
+										<span className="text-muted-foreground">Veículo</span>
+										<div className="flex flex-col gap-0.5 text-sm">
+											{lancamento.veiculoPlaca && (
+												<span>
+													<strong>Placa:</strong> {lancamento.veiculoPlaca}
+												</span>
+											)}
+											{lancamento.veiculoModelo && (
+												<span>
+													<strong>Modelo:</strong> {lancamento.veiculoModelo}
+												</span>
+											)}
+											{lancamento.veiculoNomeAssociado && (
+												<span>
+													<strong>Nome do associado:</strong>{" "}
+													{lancamento.veiculoNomeAssociado}
+												</span>
+											)}
+										</div>
+									</li>
+								)}
 
 								<li className="flex items-center justify-between">
 									<span className="text-muted-foreground">
@@ -105,12 +143,12 @@ export function LancamentoDetailsDialog({
 									<span className="capitalize">
 										<Badge
 											variant={getTransactionBadgeVariant(
-												lancamento.categoriaName === "Saldo inicial"
+												lancamento.chartOfAccountName === "Saldo inicial"
 													? "Saldo inicial"
 													: lancamento.transactionType,
 											)}
 										>
-											{lancamento.categoriaName === "Saldo inicial"
+											{lancamento.chartOfAccountName === "Saldo inicial"
 												? "Saldo Inicial"
 												: lancamento.transactionType}
 										</Badge>

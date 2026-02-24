@@ -4,7 +4,7 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { categorias, lancamentos, pagadores } from "@/db/schema";
 import { ACCOUNT_AUTO_INVOICE_NOTE_PREFIX } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { PAGADOR_ROLE_ADMIN } from "@/lib/pagadores/constants";
 import { generatePeriodRange } from "./utils";
 
@@ -55,7 +55,7 @@ export async function fetchCategoryChartData(
 	}
 
 	// Query to get aggregated data by category and period
-	const rows = await db
+	const rows = await dbRead
 		.select({
 			categoryId: categorias.id,
 			categoryName: categorias.name,
@@ -77,7 +77,7 @@ export async function fetchCategoryChartData(
 		);
 
 	// Fetch all categories for the user (for category selection)
-	const allCategoriesRows = await db
+	const allCategoriesRows = await dbRead
 		.select({
 			id: categorias.id,
 			name: categorias.name,

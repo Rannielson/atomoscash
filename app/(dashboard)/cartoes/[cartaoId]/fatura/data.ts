@@ -110,7 +110,8 @@ export async function fetchCardLancamentos(filters: SQL[]) {
 			pagador: true,
 			conta: true,
 			cartao: true,
-			categoria: true,
+			chartOfAccount: true,
+			costCenter: true,
 		},
 		orderBy: desc(lancamentos.purchaseDate),
 	});

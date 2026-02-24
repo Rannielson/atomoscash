@@ -38,16 +38,22 @@ import {
 	widgetsConfig,
 } from "@/lib/dashboard/widgets/widgets-config";
 
+/** Widget ids que exibem saldo a receber - ocultos quando canViewSaldoReceber=false */
+const SALDO_RECEBER_WIDGET_IDS: string[] = [];
+
 type DashboardGridEditableProps = {
 	data: DashboardData;
 	period: string;
 	initialPreferences: WidgetPreferences | null;
+	/** Se false, oculta widgets de saldo a receber (ex: Minhas Contas) */
+	canViewSaldoReceber?: boolean;
 };
 
 export function DashboardGridEditable({
 	data,
 	period,
 	initialPreferences,
+	canViewSaldoReceber = true,
 }: DashboardGridEditableProps) {
 	const [isEditing, setIsEditing] = useState(false);
 	const [isPending, startTransition] = useTransition();
@@ -81,27 +87,33 @@ export function DashboardGridEditable({
 		// Create a map for quick lookup
 		const widgetMap = new Map(widgetsConfig.map((w) => [w.id, w]));
 
-		// Get widgets in order, filtering out hidden ones
+		// Get widgets in order, filtering out hidden ones and saldo widgets when no permission
 		const ordered: WidgetConfig[] = [];
 		for (const id of widgetOrder) {
 			const widget = widgetMap.get(id);
-			if (widget && !hiddenWidgets.includes(id)) {
+			const isHiddenByUser = hiddenWidgets.includes(id);
+			const isSaldoWidgetBlocked =
+				!canViewSaldoReceber && SALDO_RECEBER_WIDGET_IDS.includes(id);
+			if (widget && !isHiddenByUser && !isSaldoWidgetBlocked) {
 				ordered.push(widget);
 			}
 		}
 
 		// Add any new widgets that might not be in the order yet
 		for (const widget of widgetsConfig) {
+			const isSaldoBlocked =
+				!canViewSaldoReceber && SALDO_RECEBER_WIDGET_IDS.includes(widget.id);
 			if (
 				!widgetOrder.includes(widget.id) &&
-				!hiddenWidgets.includes(widget.id)
+				!hiddenWidgets.includes(widget.id) &&
+				!isSaldoBlocked
 			) {
 				ordered.push(widget);
 			}
 		}
 
 		return ordered;
-	}, [widgetOrder, hiddenWidgets]);
+	}, [widgetOrder, hiddenWidgets, canViewSaldoReceber]);
 
 	const handleDragEnd = useCallback((event: DragEndEvent) => {
 		const { active, over } = event;
@@ -271,6 +283,8 @@ export function DashboardGridEditable({
 										subtitle={widget.subtitle}
 										icon={widget.icon}
 										action={widget.action}
+										detailContent={widget.detailContent?.({ data, period })}
+										disableDetailClick={isEditing}
 									>
 										{widget.component({ data, period })}
 									</WidgetCard>

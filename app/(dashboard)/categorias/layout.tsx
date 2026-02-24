@@ -2,7 +2,7 @@ import { RiPriceTag3Line } from "@remixicon/react";
 import PageDescription from "@/components/page-description";
 
 export const metadata = {
-	title: "Categorias | OpenMonetis",
+	title: "Categorias | ÁtomosCash",
 };
 
 export default function RootLayout({

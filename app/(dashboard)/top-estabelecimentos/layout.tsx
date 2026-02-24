@@ -2,7 +2,7 @@ import { RiStore2Line } from "@remixicon/react";
 import PageDescription from "@/components/page-description";
 
 export const metadata = {
-	title: "Top Estabelecimentos | OpenMonetis",
+	title: "Top Estabelecimentos | ÁtomosCash",
 };
 
 export default function RootLayout({

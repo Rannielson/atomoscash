@@ -5,10 +5,11 @@ import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
 	cartoes,
-	categorias,
+	chartOfAccounts,
 	contas,
 	lancamentos,
 	pagadores,
+	veiculos,
 } from "@/db/schema";
 import {
 	INITIAL_BALANCE_CONDITION,
@@ -18,6 +19,7 @@ import {
 } from "@/lib/accounts/constants";
 import { handleActionError, revalidateForEntity } from "@/lib/actions/helpers";
 import type { ActionResult } from "@/lib/actions/types";
+import { getCurrentCompany } from "@/lib/auth/company";
 import { getUser } from "@/lib/auth/server";
 import { db } from "@/lib/db";
 import {
@@ -50,17 +52,48 @@ async function validatePagadorOwnership(
 	return !!pagador;
 }
 
-async function validateCategoriaOwnership(
-	userId: string,
-	categoriaId: string | null | undefined,
+async function validateChartOfAccountBelongsToTenant(
+	tenantId: string | null,
+	chartOfAccountId: string | null | undefined,
 ): Promise<boolean> {
-	if (!categoriaId) return true;
+	if (!tenantId || !chartOfAccountId) return true;
 
-	const categoria = await db.query.categorias.findFirst({
-		where: and(eq(categorias.id, categoriaId), eq(categorias.userId, userId)),
-	});
+	const [account] = await db
+		.select({ id: chartOfAccounts.id })
+		.from(chartOfAccounts)
+		.where(
+			and(
+				eq(chartOfAccounts.id, chartOfAccountId),
+				eq(chartOfAccounts.tenantId, tenantId),
+			),
+		)
+		.limit(1);
 
-	return !!categoria;
+	return !!account;
+}
+
+/** Contas redutoras de despesa (ex: Franquias Recebidas) representam dinheiro recebido — o amount deve ser positivo na conta. */
+async function getAmountSignForLancamento(
+	transactionType: string,
+	chartOfAccountId: string | null | undefined,
+	tenantId: string | null,
+): Promise<1 | -1> {
+	if (transactionType === "Receita") return 1;
+	if (!chartOfAccountId || !tenantId) return -1;
+
+	const [account] = await db
+		.select({ isReducerAccount: chartOfAccounts.isReducerAccount })
+		.from(chartOfAccounts)
+		.where(
+			and(
+				eq(chartOfAccounts.id, chartOfAccountId),
+				eq(chartOfAccounts.tenantId, tenantId),
+			),
+		)
+		.limit(1);
+
+	// Despesa em conta redutora = dinheiro recebido (ex: Franquias) → amount positivo
+	return account?.isReducerAccount ? 1 : -1;
 }
 
 async function validateContaOwnership(
@@ -147,7 +180,10 @@ const baseFields = z.object({
 	secondarySplitAmount: z.coerce.number().min(0).optional(),
 	contaId: uuidSchema("Conta").nullable().optional(),
 	cartaoId: uuidSchema("Cartão").nullable().optional(),
-	categoriaId: uuidSchema("Categoria").nullable().optional(),
+	chartOfAccountId: uuidSchema("Plano de contas").nullable().optional(),
+	costCenterId: uuidSchema("Centro de custo").nullable().optional(),
+	placaOuChassi: z.string().trim().max(50).optional(),
+	veiculoId: uuidSchema("Veículo").nullable().optional(),
 	note: noteSchema,
 	installmentCount: z.coerce
 		.number()
@@ -176,6 +212,20 @@ const baseFields = z.object({
 		})
 		.optional(),
 	isSettled: z.boolean().nullable().optional(),
+	customInstallments: z
+		.array(
+			z.object({
+				amount: z.coerce.number().min(0),
+				dueDate: z
+					.string()
+					.trim()
+					.refine(
+						(value) => !Number.isNaN(new Date(value).getTime()),
+						"Data de vencimento inválida",
+					),
+			}),
+		)
+		.optional(),
 });
 
 const refineLancamento = (
@@ -183,18 +233,33 @@ const refineLancamento = (
 	ctx: z.RefinementCtx,
 ) => {
 	if (data.condition === "Parcelado") {
-		if (!data.installmentCount) {
-			ctx.addIssue({
-				code: z.ZodIssueCode.custom,
-				path: ["installmentCount"],
-				message: "Informe a quantidade de parcelas.",
-			});
-		} else if (data.installmentCount < 2) {
-			ctx.addIssue({
-				code: z.ZodIssueCode.custom,
-				path: ["installmentCount"],
-				message: "Selecione pelo menos duas parcelas.",
-			});
+		const customInstallments = data.customInstallments;
+
+		if (customInstallments && customInstallments.length >= 2) {
+			const sum = customInstallments.reduce((s, i) => s + Math.abs(i.amount), 0);
+			const total = Math.abs(data.amount);
+			if (sum > total + 0.01) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["customInstallments"],
+					message:
+						"O valor total das parcelas não pode superar o valor do lançamento.",
+				});
+			}
+		} else {
+			if (!data.installmentCount) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["installmentCount"],
+					message: "Informe a quantidade de parcelas.",
+				});
+			} else if (data.installmentCount < 2) {
+				ctx.addIssue({
+					code: z.ZodIssueCode.custom,
+					path: ["installmentCount"],
+					message: "Selecione pelo menos duas parcelas.",
+				});
+			}
 		}
 	}
 
@@ -292,7 +357,7 @@ const resolveUserLabel = (user: {
 	if (user?.email && user.email.trim().length > 0) {
 		return user.email;
 	}
-	return "OpenMonetis";
+	return "ÁtomosCash";
 };
 
 type InitialCandidate = {
@@ -450,7 +515,10 @@ const buildLancamentoRecords = ({
 		note: data.note ?? null,
 		contaId: data.contaId ?? null,
 		cartaoId: data.cartaoId ?? null,
-		categoriaId: data.categoriaId ?? null,
+		chartOfAccountId: data.chartOfAccountId ?? null,
+		costCenterId: data.costCenterId ?? null,
+		placaOuChassi: data.placaOuChassi ?? null,
+		veiculoId: data.veiculoId ?? null,
 		recurrenceCount: null as number | null,
 		installmentCount: null as number | null,
 		currentInstallment: null as number | null,
@@ -471,6 +539,43 @@ const buildLancamentoRecords = ({
 	};
 
 	if (data.condition === "Parcelado") {
+		// Parcelas customizadas (wizard despesa provisionado)
+		const customInstallments = data.customInstallments;
+		if (
+			customInstallments &&
+			Array.isArray(customInstallments) &&
+			customInstallments.length >= 2 &&
+			shares.length === 1
+		) {
+			const pagadorId = shares[0]?.pagadorId ?? null;
+			const installmentTotal = customInstallments.length;
+
+			for (let i = 0; i < customInstallments.length; i++) {
+				const inst = customInstallments[i];
+				const amountCents = Math.round(Math.abs(inst.amount) * 100);
+				const installmentDueDate = parseLocalDateString(inst.dueDate);
+				const installmentPeriod = `${installmentDueDate.getFullYear()}-${String(installmentDueDate.getMonth() + 1).padStart(2, "0")}`;
+				const settled = resolveSettledValue(i);
+
+				records.push({
+					...basePayload,
+					amount: centsToDecimalString(amountCents * amountSign),
+					pagadorId,
+					purchaseDate: installmentDueDate,
+					period: installmentPeriod,
+					isSettled: settled,
+					installmentCount: installmentTotal,
+					currentInstallment: i + 1,
+					recurrenceCount: null,
+					dueDate: installmentDueDate,
+					boletoPaymentDate:
+						data.paymentMethod === "Boleto" && settled ? boletoPaymentDate : null,
+				});
+			}
+			return records;
+		}
+
+		// Parcelas iguais (comportamento padrão)
 		const installmentTotal = data.installmentCount ?? 0;
 		const amountsByShare = shares.map((share) =>
 			splitAmount(share.amountCents, installmentTotal),
@@ -592,13 +697,15 @@ export async function createLancamentoAction(
 			}
 		}
 
-		if (data.categoriaId) {
-			const isValid = await validateCategoriaOwnership(
-				user.id,
-				data.categoriaId,
+		const companyContext = await getCurrentCompany(user.id);
+		const tenantId = companyContext?.company.id ?? null;
+		if (data.chartOfAccountId) {
+			const isValid = await validateChartOfAccountBelongsToTenant(
+				tenantId,
+				data.chartOfAccountId,
 			);
 			if (!isValid) {
-				return { success: false, error: "Categoria não encontrada." };
+				return { success: false, error: "Conta do plano não encontrada ou sem permissão." };
 			}
 		}
 
@@ -627,7 +734,11 @@ export async function createLancamentoAction(
 				: getTodayDate()
 			: null;
 
-		const amountSign: 1 | -1 = data.transactionType === "Despesa" ? -1 : 1;
+		const amountSign = await getAmountSignForLancamento(
+			data.transactionType,
+			data.chartOfAccountId,
+			tenantId,
+		);
 		const totalCents = Math.round(Math.abs(data.amount) * 100);
 		const shouldNullifySettled = data.paymentMethod === "Cartão de crédito";
 
@@ -730,13 +841,15 @@ export async function updateLancamentoAction(
 			}
 		}
 
-		if (data.categoriaId) {
-			const isValid = await validateCategoriaOwnership(
-				user.id,
-				data.categoriaId,
+		const companyContext = await getCurrentCompany(user.id);
+		const tenantId = companyContext?.company.id ?? null;
+		if (data.chartOfAccountId) {
+			const isValid = await validateChartOfAccountBelongsToTenant(
+				tenantId,
+				data.chartOfAccountId,
 			);
 			if (!isValid) {
-				return { success: false, error: "Categoria não encontrada." };
+				return { success: false, error: "Conta do plano não encontrada ou sem permissão." };
 			}
 		}
 
@@ -762,11 +875,11 @@ export async function updateLancamentoAction(
 				condition: true,
 				paymentMethod: true,
 				contaId: true,
-				categoriaId: true,
+				chartOfAccountId: true,
 			},
 			where: and(eq(lancamentos.id, data.id), eq(lancamentos.userId, user.id)),
 			with: {
-				categoria: {
+				chartOfAccount: {
 					columns: {
 						name: true,
 					},
@@ -778,21 +891,26 @@ export async function updateLancamentoAction(
 			return { success: false, error: "Lançamento não encontrado." };
 		}
 
-		// Bloquear edição de lançamentos com categorias protegidas
-		// Nota: "Transferência interna" foi removida para permitir correção de valores
-		const categoriasProtegidasEdicao = ["Saldo inicial", "Pagamentos"];
+		// Bloquear edição de lançamentos com contas protegidas
+		const contasProtegidasEdicao = ["Saldo inicial", "Pagamentos"];
 		if (
-			existing.categoria?.name &&
-			categoriasProtegidasEdicao.includes(existing.categoria.name)
+			existing.chartOfAccount?.name &&
+			contasProtegidasEdicao.includes(existing.chartOfAccount.name)
 		) {
 			return {
 				success: false,
-				error: `Lançamentos com a categoria '${existing.categoria.name}' não podem ser editados.`,
+				error: `Lançamentos com a conta '${existing.chartOfAccount.name}' não podem ser editados.`,
 			};
 		}
 
 		const period = resolvePeriod(data.purchaseDate, data.period);
-		const amountSign: 1 | -1 = data.transactionType === "Despesa" ? -1 : 1;
+		const chartOfAccountIdForSign =
+			data.chartOfAccountId ?? existing.chartOfAccountId ?? null;
+		const amountSign = await getAmountSignForLancamento(
+			data.transactionType,
+			chartOfAccountIdForSign,
+			tenantId,
+		);
 		const amountCents = Math.round(Math.abs(data.amount) * 100);
 		const normalizedAmount = centsToDecimalString(amountCents * amountSign);
 		const normalizedSettled =
@@ -819,7 +937,10 @@ export async function updateLancamentoAction(
 				pagadorId: data.pagadorId ?? null,
 				contaId: data.contaId ?? null,
 				cartaoId: data.cartaoId ?? null,
-				categoriaId: data.categoriaId ?? null,
+				chartOfAccountId: data.chartOfAccountId ?? null,
+				costCenterId: data.costCenterId ?? null,
+				placaOuChassi: data.placaOuChassi ?? null,
+				veiculoId: data.veiculoId ?? null,
 				note: data.note ?? null,
 				isSettled: normalizedSettled,
 				installmentCount: data.installmentCount ?? null,
@@ -857,44 +978,51 @@ export async function deleteLancamentoAction(
 		const user = await getUser();
 		const data = deleteSchema.parse(input);
 
-		const existing = await db.query.lancamentos.findFirst({
-			columns: {
-				id: true,
-				name: true,
-				pagadorId: true,
-				amount: true,
-				transactionType: true,
-				paymentMethod: true,
-				condition: true,
-				purchaseDate: true,
-				period: true,
-				note: true,
-				categoriaId: true,
-			},
-			where: and(eq(lancamentos.id, data.id), eq(lancamentos.userId, user.id)),
-			with: {
-				categoria: {
-					columns: {
-						name: true,
-					},
-				},
-			},
-		});
+		const [row] = await db
+			.select({
+				id: lancamentos.id,
+				name: lancamentos.name,
+				pagadorId: lancamentos.pagadorId,
+				amount: lancamentos.amount,
+				transactionType: lancamentos.transactionType,
+				paymentMethod: lancamentos.paymentMethod,
+				condition: lancamentos.condition,
+				purchaseDate: lancamentos.purchaseDate,
+				period: lancamentos.period,
+				note: lancamentos.note,
+				chartOfAccountId: lancamentos.chartOfAccountId,
+				chartOfAccountName: chartOfAccounts.name,
+			})
+			.from(lancamentos)
+			.leftJoin(
+				chartOfAccounts,
+				eq(lancamentos.chartOfAccountId, chartOfAccounts.id),
+			)
+			.where(
+				and(eq(lancamentos.id, data.id), eq(lancamentos.userId, user.id)),
+			)
+			.limit(1);
 
-		if (!existing) {
+		if (!row) {
 			return { success: false, error: "Lançamento não encontrado." };
 		}
 
-		// Bloquear remoção de lançamentos com categorias protegidas
-		// Nota: "Transferência interna" foi removida para permitir correção/exclusão
-		const categoriasProtegidasRemocao = ["Saldo inicial", "Pagamentos"];
+		const existing = {
+			...row,
+			chartOfAccount: row.chartOfAccountName
+				? { name: row.chartOfAccountName }
+				: null,
+		};
+
+		// Bloquear remoção de lançamentos com contas protegidas
+		const contasProtegidasRemocao = ["Saldo inicial", "Pagamentos"];
 		if (
-			existing.categoria?.name &&
-			categoriasProtegidasRemocao.includes(existing.categoria.name)
+			existing.chartOfAccount?.name &&
+			contasProtegidasRemocao.includes(existing.chartOfAccount.name)
 		) {
 			return {
 				success: false,
-				error: `Lançamentos com a categoria '${existing.categoria.name}' não podem ser removidos.`,
+				error: `Lançamentos com a conta '${existing.chartOfAccount.name}' não podem ser removidos.`,
 			};
 		}
 
@@ -1082,7 +1210,7 @@ const updateBulkSchema = z.object({
 		.string({ message: "Informe o estabelecimento." })
 		.trim()
 		.min(1, "Informe o estabelecimento."),
-	categoriaId: uuidSchema("Categoria").nullable().optional(),
+	chartOfAccountId: uuidSchema("Plano de contas").nullable().optional(),
 	note: noteSchema,
 	pagadorId: uuidSchema("Pagador").nullable().optional(),
 	contaId: uuidSchema("Conta").nullable().optional(),
@@ -1127,6 +1255,7 @@ export async function updateLancamentoBulkAction(
 				condition: true,
 				transactionType: true,
 				purchaseDate: true,
+				chartOfAccountId: true,
 			},
 			where: and(eq(lancamentos.id, data.id), eq(lancamentos.userId, user.id)),
 		});
@@ -1144,7 +1273,8 @@ export async function updateLancamentoBulkAction(
 
 		const baseUpdatePayload: Record<string, unknown> = {
 			name: data.name,
-			categoriaId: data.categoriaId ?? null,
+			chartOfAccountId: data.chartOfAccountId ?? null,
+			costCenterId: data.costCenterId ?? null,
 			note: data.note ?? null,
 			pagadorId: data.pagadorId ?? null,
 			contaId: data.contaId ?? null,
@@ -1152,8 +1282,15 @@ export async function updateLancamentoBulkAction(
 		};
 
 		if (data.amount !== undefined) {
-			const amountSign: 1 | -1 =
-				existing.transactionType === "Despesa" ? -1 : 1;
+			const companyContext = await getCurrentCompany(user.id);
+			const tenantId = companyContext?.company.id ?? null;
+			const chartOfAccountIdForSign =
+				data.chartOfAccountId ?? existing.chartOfAccountId ?? null;
+			const amountSign = await getAmountSignForLancamento(
+				existing.transactionType,
+				chartOfAccountIdForSign,
+				tenantId,
+			);
 			const amountCents = Math.round(Math.abs(data.amount) * 100);
 			baseUpdatePayload.amount = centsToDecimalString(amountCents * amountSign);
 		}
@@ -1321,7 +1458,7 @@ const massAddTransactionSchema = z.object({
 	amount: z.coerce
 		.number({ message: "Informe o valor da transação." })
 		.min(0, "Informe um valor maior ou igual a zero."),
-	categoriaId: uuidSchema("Categoria").nullable().optional(),
+	chartOfAccountId: uuidSchema("Plano de contas").nullable().optional(),
 	pagadorId: uuidSchema("Pagador").nullable().optional(),
 });
 
@@ -1392,15 +1529,17 @@ export async function createMassLancamentosAction(
 				}
 			}
 
-			if (transaction.categoriaId) {
-				const isValid = await validateCategoriaOwnership(
-					user.id,
-					transaction.categoriaId,
+			if (transaction.chartOfAccountId) {
+				const companyContext = await getCurrentCompany(user.id);
+				const tenantId = companyContext?.company.id ?? null;
+				const isValid = await validateChartOfAccountBelongsToTenant(
+					tenantId,
+					transaction.chartOfAccountId,
 				);
 				if (!isValid) {
 					return {
 						success: false,
-						error: `Categoria não encontrada na transação ${i + 1}.`,
+						error: `Conta do plano não encontrada na transação ${i + 1}.`,
 					};
 				}
 			}
@@ -1410,6 +1549,9 @@ export async function createMassLancamentosAction(
 		const defaultTransactionType = LANCAMENTO_TRANSACTION_TYPES[0];
 		const defaultCondition = LANCAMENTO_CONDITIONS[0];
 		const defaultPaymentMethod = LANCAMENTO_PAYMENT_METHODS[0];
+
+		const companyContext = await getCurrentCompany(user.id);
+		const tenantId = companyContext?.company.id ?? null;
 
 		const allRecords: LancamentoInsert[] = [];
 		const notificationData: Array<{
@@ -1440,12 +1582,16 @@ export async function createMassLancamentosAction(
 				paymentMethod === "Cartão de crédito"
 					? (data.fixedFields.cartaoId ?? null)
 					: null;
-			const categoriaId = transaction.categoriaId ?? null;
+			const chartOfAccountId = transaction.chartOfAccountId ?? null;
 
 			const period =
 				data.fixedFields.period ?? resolvePeriod(transaction.purchaseDate);
 			const purchaseDate = parseLocalDateString(transaction.purchaseDate);
-			const amountSign: 1 | -1 = transactionType === "Despesa" ? -1 : 1;
+			const amountSign = await getAmountSignForLancamento(
+				transactionType,
+				chartOfAccountId,
+				tenantId,
+			);
 			const totalCents = Math.round(Math.abs(transaction.amount) * 100);
 			const amount = centsToDecimalString(totalCents * amountSign);
 			const isSettled = paymentMethod === "Cartão de crédito" ? null : false;
@@ -1461,7 +1607,7 @@ export async function createMassLancamentosAction(
 				pagadorId,
 				contaId,
 				cartaoId,
-				categoriaId,
+				chartOfAccountId,
 				note: null,
 				installmentCount: null,
 				recurrenceCount: null,
@@ -1655,5 +1801,122 @@ export async function getRecentEstablishmentsAction(): Promise<string[]> {
 	} catch (error) {
 		console.error("Error fetching recent establishments:", error);
 		return [];
+	}
+}
+
+// ============================================================================
+// Persistir veículo da API Hinova (para sinistros)
+// ============================================================================
+
+export type HinovaVeiculoInput = {
+	placa?: string;
+	chassi?: string;
+	codigo_veiculo?: string;
+	ano_modelo?: string;
+	modelo?: string;
+	marca?: string;
+	nome?: string;
+	cpf?: string;
+	cidade?: string;
+	estado?: string;
+	codigo_fipe?: string;
+	valor_fipe?: string;
+	data_contrato?: string;
+	descricao_situacao?: string;
+	codigo_voluntario?: string;
+	nome_voluntario?: string;
+	codigo_cooperativa?: string;
+};
+
+/**
+ * Persiste ou relaciona veículo a partir da resposta da API Hinova.
+ * Usa codigo_veiculo (da Hinova) como identificador: se já existir no banco, só relaciona;
+ * caso contrário, insere e relaciona.
+ */
+export async function upsertVeiculoFromHinovaAction(
+	companyId: string,
+	data: HinovaVeiculoInput,
+): Promise<ActionResult<{ veiculoId: string }>> {
+	try {
+		const user = await getUser();
+		const companyContext = await getCurrentCompany(user.id);
+		if (!companyContext || companyContext.company.id !== companyId) {
+			return { success: false, error: "Sem permissão para esta empresa" };
+		}
+
+		const codigoVeiculo = data.codigo_veiculo?.trim();
+		if (!codigoVeiculo) {
+			return {
+				success: false,
+				error: "Código do veículo (codigo_veiculo) é obrigatório na resposta da Hinova.",
+			};
+		}
+
+		const placa = (data.placa ?? "").trim().toUpperCase();
+		if (!placa) {
+			return { success: false, error: "Placa é obrigatória" };
+		}
+
+		// 1. Verificar se o veículo já está cadastrado pelo codigo_veiculo
+		const [existente] = await db
+			.select({ id: veiculos.id })
+			.from(veiculos)
+			.where(
+				and(
+					eq(veiculos.companyId, companyId),
+					eq(veiculos.codigoVeiculo, codigoVeiculo),
+				),
+			)
+			.limit(1);
+
+		if (existente) {
+			return { success: true, data: { veiculoId: existente.id } };
+		}
+
+		// 2. Não existe: inserir e retornar o id
+		const valorFipe =
+			data.valor_fipe != null && data.valor_fipe !== ""
+				? formatDecimalForDbRequired(String(data.valor_fipe))
+				: null;
+		const dataContrato =
+			data.data_contrato && /^\d{4}-\d{2}-\d{2}$/.test(data.data_contrato)
+				? new Date(data.data_contrato)
+				: null;
+
+		// API Hinova pode retornar números em campos de texto; converter para string antes de trim
+		const toText = (v: unknown): string | null =>
+			v == null || v === "" ? null : String(v).trim() || null;
+
+		const [inserted] = await db
+			.insert(veiculos)
+			.values({
+				companyId,
+				placa,
+				codigoVeiculo,
+				chassi: toText(data.chassi),
+				anoModelo: toText(data.ano_modelo),
+				modelo: toText(data.modelo),
+				marca: toText(data.marca),
+				nomeAssociado: toText(data.nome),
+				cpf: toText(data.cpf),
+				cidade: toText(data.cidade),
+				estado: toText(data.estado),
+				codigoFipe: toText(data.codigo_fipe),
+				valorFipe,
+				dataContrato,
+				descricaoSituacao: toText(data.descricao_situacao),
+				codigoVoluntario: toText(data.codigo_voluntario),
+				nomeVoluntario: toText(data.nome_voluntario),
+				codigoCooperativa: toText(data.codigo_cooperativa),
+			})
+			.returning({ id: veiculos.id });
+
+		if (!inserted) {
+			return { success: false, error: "Erro ao cadastrar veículo" };
+		}
+
+		return { success: true, data: { veiculoId: inserted.id } };
+	} catch (error) {
+		return handleActionError(error, "Erro ao persistir veículo");
 	}
 }

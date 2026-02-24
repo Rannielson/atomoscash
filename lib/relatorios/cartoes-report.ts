@@ -6,7 +6,7 @@ import {
 	lancamentos,
 	pagadores,
 } from "@/db/schema";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { PAGADOR_ROLE_ADMIN } from "@/lib/pagadores/constants";
 import { safeToNumber } from "@/lib/utils/number";
 import { getPreviousPeriod } from "@/lib/utils/period";
@@ -71,7 +71,7 @@ export async function fetchCartoesReportData(
 	const previousPeriod = getPreviousPeriod(currentPeriod);
 
 	// Fetch all active cards (not inactive)
-	const allCards = await db
+	const allCards = await dbRead
 		.select({
 			id: cartoes.id,
 			name: cartoes.name,
@@ -98,7 +98,7 @@ export async function fetchCartoesReportData(
 	const cardIds = allCards.map((c) => c.id);
 
 	// Fetch current period usage by card
-	const currentUsageData = await db
+	const currentUsageData = await dbRead
 		.select({
 			cartaoId: lancamentos.cartaoId,
 			totalAmount: sum(lancamentos.amount).as("total"),
@@ -117,7 +117,7 @@ export async function fetchCartoesReportData(
 		.groupBy(lancamentos.cartaoId);
 
 	// Fetch previous period usage by card
-	const previousUsageData = await db
+	const previousUsageData = await dbRead
 		.select({
 			cartaoId: lancamentos.cartaoId,
 			totalAmount: sum(lancamentos.amount).as("total"),
@@ -255,7 +255,7 @@ async function fetchCardDetail(
 	];
 
 	// Fetch monthly usage
-	const monthlyData = await db
+	const monthlyData = await dbRead
 		.select({
 			period: lancamentos.period,
 			totalAmount: sum(lancamentos.amount).as("total"),
@@ -286,7 +286,7 @@ async function fetchCardDetail(
 	});
 
 	// Fetch category breakdown for current period
-	const categoryData = await db
+	const categoryData = await dbRead
 		.select({
 			categoriaId: lancamentos.categoriaId,
 			totalAmount: sum(lancamentos.amount).as("total"),
@@ -311,7 +311,7 @@ async function fetchCardDetail(
 
 	const categoryNames =
 		categoryIds.length > 0
-			? await db
+			? await dbRead
 					.select({
 						id: categorias.id,
 						name: categorias.name,
@@ -347,7 +347,7 @@ async function fetchCardDetail(
 		.slice(0, 10);
 
 	// Fetch top expenses for current period
-	const topExpensesData = await db
+	const topExpensesData = await dbRead
 		.select({
 			id: lancamentos.id,
 			name: lancamentos.name,
@@ -385,7 +385,7 @@ async function fetchCardDetail(
 	});
 
 	// Fetch invoice status for last 6 months
-	const invoiceData = await db
+	const invoiceData = await dbRead
 		.select({
 			period: faturas.period,
 			status: faturas.paymentStatus,

@@ -10,6 +10,13 @@ import { Progress } from "../ui/progress";
 
 type EstablishmentsListProps = {
 	establishments: TopEstabelecimentosData["establishments"];
+	/** Título customizado (ex: "Lançamentos por Fornecedor") */
+	title?: string;
+	/** Subtítulo no header quando há dados */
+	subtitle?: string;
+	/** Mensagem quando vazio */
+	emptyTitle?: string;
+	emptyDescription?: string;
 };
 
 const buildInitials = (value: string) => {
@@ -24,8 +31,18 @@ const buildInitials = (value: string) => {
 	return `${firstChar}${secondChar}`.toUpperCase() || "ES";
 };
 
+const DEFAULT_TITLE = "Top Estabelecimentos";
+const DEFAULT_SUBTITLE = "Top Estabelecimentos por Frequência";
+const DEFAULT_EMPTY_TITLE = "Nenhum estabelecimento encontrado";
+const DEFAULT_EMPTY_DESC =
+	"Quando houver compras registradas, elas aparecerão aqui.";
+
 export function EstablishmentsList({
 	establishments,
+	title = DEFAULT_TITLE,
+	subtitle = DEFAULT_SUBTITLE,
+	emptyTitle = DEFAULT_EMPTY_TITLE,
+	emptyDescription = DEFAULT_EMPTY_DESC,
 }: EstablishmentsListProps) {
 	if (establishments.length === 0) {
 		return (
@@ -33,14 +50,14 @@ export function EstablishmentsList({
 				<CardHeader className="pb-3">
 					<CardTitle className="flex items-center gap-1.5 text-base">
 						<RiStore2Line className="size-4 text-primary" />
-						Top Estabelecimentos
+						{title}
 					</CardTitle>
 				</CardHeader>
 				<CardContent>
 					<WidgetEmptyState
 						icon={<RiStore2Line className="size-6 text-muted-foreground" />}
-						title="Nenhum estabelecimento encontrado"
-						description="Quando houver compras registradas, elas aparecerão aqui."
+						title={emptyTitle}
+						description={emptyDescription}
 					/>
 				</CardContent>
 			</Card>
@@ -54,7 +71,7 @@ export function EstablishmentsList({
 			<CardHeader className="pb-3">
 				<CardTitle className="flex items-center gap-1.5 text-base">
 					<RiStore2Line className="size-4 text-primary" />
-					Top Estabelecimentos por Frequência
+					{subtitle}
 				</CardTitle>
 			</CardHeader>
 			<CardContent className="pt-0">

@@ -16,15 +16,11 @@ import { Label } from "@/components/ui/label";
 import {
 	Select,
 	SelectContent,
-	SelectGroup,
 	SelectItem,
-	SelectLabel,
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { groupAndSortCategorias } from "@/lib/lancamentos/categoria-helpers";
 import {
-	CategoriaSelectContent,
 	ContaCartaoSelectContent,
 	PagadorSelectContent,
 } from "../select-items";
@@ -37,7 +33,7 @@ interface BulkImportDialogProps {
 	pagadorOptions: SelectOption[];
 	contaOptions: SelectOption[];
 	cartaoOptions: SelectOption[];
-	categoriaOptions: SelectOption[];
+	chartOfAccountOptions: SelectOption[];
 	defaultPagadorId?: string | null;
 }
 
@@ -48,13 +44,13 @@ export function BulkImportDialog({
 	pagadorOptions,
 	contaOptions,
 	cartaoOptions,
-	categoriaOptions,
+	chartOfAccountOptions,
 	defaultPagadorId,
 }: BulkImportDialogProps) {
 	const [pagadorId, setPagadorId] = useState<string | undefined>(
 		defaultPagadorId ?? undefined,
 	);
-	const [categoriaId, setCategoriaId] = useState<string | undefined>(undefined);
+	const [chartOfAccountId, setChartOfAccountId] = useState<string | undefined>(undefined);
 	const [contaId, setContaId] = useState<string | undefined>(undefined);
 	const [cartaoId, setCartaoId] = useState<string | undefined>(undefined);
 	const [isPending, startTransition] = useTransition();
@@ -64,7 +60,7 @@ export function BulkImportDialog({
 		(newOpen: boolean) => {
 			if (!newOpen) {
 				setPagadorId(defaultPagadorId ?? undefined);
-				setCategoriaId(undefined);
+				setChartOfAccountId(undefined);
 				setContaId(undefined);
 				setCartaoId(undefined);
 			}
@@ -73,20 +69,16 @@ export function BulkImportDialog({
 		[onOpenChange, defaultPagadorId],
 	);
 
-	const categoriaGroups = useMemo(() => {
-		// Get unique transaction types from items
-		const transactionTypes = new Set(items.map((item) => item.transactionType));
-
-		// Filter categories based on transaction types
-		const filtered = categoriaOptions.filter((option) => {
-			if (!option.group) return false;
-			return Array.from(transactionTypes).some(
-				(type) => option.group?.toLowerCase() === type.toLowerCase(),
-			);
-		});
-
-		return groupAndSortCategorias(filtered);
-	}, [categoriaOptions, items]);
+	// Filter by transaction types: Despesa→2, Receita→1
+	const filteredChartOfAccountOptions = useMemo(() => {
+		const types = new Set(items.map((item) => item.transactionType));
+		const wantedGroups = new Set<string>();
+		if (types.has("Despesa")) wantedGroups.add("2");
+		if (types.has("Receita")) wantedGroups.add("1");
+		return chartOfAccountOptions.filter(
+			(opt) => opt.group && wantedGroups.has(opt.group),
+		);
+	}, [chartOfAccountOptions, items]);
 
 	const handleSubmit = useCallback(
 		async (event: React.FormEvent<HTMLFormElement>) => {
@@ -97,8 +89,8 @@ export function BulkImportDialog({
 				return;
 			}
 
-			if (!categoriaId) {
-				toast.error("Selecione a categoria.");
+			if (!chartOfAccountId) {
+				toast.error("Selecione a conta do plano.");
 				return;
 			}
 
@@ -146,7 +138,7 @@ export function BulkImportDialog({
 						isSplit: false,
 						contaId: isCredit ? undefined : contaId,
 						cartaoId: isCredit ? cartaoId : undefined,
-						categoriaId,
+						chartOfAccountId,
 						note: item.note || undefined,
 						isSettled: isCredit ? null : Boolean(item.isSettled),
 						installmentCount:
@@ -191,7 +183,7 @@ export function BulkImportDialog({
 				}
 			});
 		},
-		[items, pagadorId, categoriaId, contaId, cartaoId, handleOpenChange],
+		[items, pagadorId, chartOfAccountId, contaId, cartaoId, handleOpenChange],
 	);
 
 	const itemCount = items.length;
@@ -248,37 +240,21 @@ export function BulkImportDialog({
 					</div>
 
 					<div className="space-y-2">
-						<Label htmlFor="categoria">Categoria *</Label>
-						<Select value={categoriaId} onValueChange={setCategoriaId}>
-							<SelectTrigger id="categoria" className="w-full">
-								<SelectValue placeholder="Selecione a categoria">
-									{categoriaId &&
-										(() => {
-											const selectedOption = categoriaOptions.find(
-												(opt) => opt.value === categoriaId,
-											);
-											return selectedOption ? (
-												<CategoriaSelectContent
-													label={selectedOption.label}
-													icon={selectedOption.icon}
-												/>
-											) : null;
-										})()}
+						<Label htmlFor="chartOfAccount">Plano de contas *</Label>
+						<Select value={chartOfAccountId} onValueChange={setChartOfAccountId}>
+							<SelectTrigger id="chartOfAccount" className="w-full">
+								<SelectValue placeholder="Selecione a conta">
+									{chartOfAccountId &&
+										filteredChartOfAccountOptions.find(
+											(opt) => opt.value === chartOfAccountId,
+										)?.label}
 								</SelectValue>
 							</SelectTrigger>
 							<SelectContent>
-								{categoriaGroups.map((group) => (
-									<SelectGroup key={group.label}>
-										<SelectLabel>{group.label}</SelectLabel>
-										{group.options.map((option) => (
-											<SelectItem key={option.value} value={option.value}>
-												<CategoriaSelectContent
-													label={option.label}
-													icon={option.icon}
-												/>
-											</SelectItem>
-										))}
-									</SelectGroup>
+								{filteredChartOfAccountOptions.map((option) => (
+									<SelectItem key={option.value} value={option.value}>
+										{option.label}
+									</SelectItem>
 								))}
 							</SelectContent>
 						</Select>

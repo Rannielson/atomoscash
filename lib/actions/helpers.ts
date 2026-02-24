@@ -22,13 +22,14 @@ export function handleActionError(error: unknown): ActionResult {
  * Configuration for revalidation after mutations
  */
 export const revalidateConfig = {
-	cartoes: ["/cartoes", "/contas", "/lancamentos"],
-	contas: ["/contas", "/lancamentos"],
+	cartoes: ["/cartoes", "/contas", "/lancamentos", "/dashboard"],
+	contas: ["/contas", "/lancamentos", "/dashboard"],
 	categorias: ["/categorias"],
-	orcamentos: ["/orcamentos"],
-	pagadores: ["/pagadores"],
+	orcamentos: ["/orcamentos", "/dashboard"],
+	pagadores: ["/pagadores", "/dashboard"],
 	anotacoes: ["/anotacoes", "/anotacoes/arquivadas"],
-	lancamentos: ["/lancamentos", "/contas"],
+	cost_centers: ["/centro-custo", "/lancamentos", "/dashboard"],
+	lancamentos: ["/lancamentos", "/contas", "/dashboard"],
 	inbox: ["/pre-lancamentos", "/lancamentos", "/dashboard"],
 } as const;
 

@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { categorias, lancamentos, pagadores } from "@/db/schema";
 import { ACCOUNT_AUTO_INVOICE_NOTE_PREFIX } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { PAGADOR_ROLE_ADMIN } from "@/lib/pagadores/constants";
 import type {
 	CategoryReportData,
@@ -46,7 +46,7 @@ export async function fetchCategoryReport(
 	}
 
 	// Query to get aggregated data by category and period
-	const rows = await db
+	const rows = await dbRead
 		.select({
 			categoryId: categorias.id,
 			categoryName: categorias.name,

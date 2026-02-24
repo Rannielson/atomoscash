@@ -1,8 +1,8 @@
 "use server";
 
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { cartoes, faturas, lancamentos } from "@/db/schema";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { INVOICE_PAYMENT_STATUS } from "@/lib/faturas";
 import { getAdminPagadorId } from "@/lib/pagadores/get-admin-id";
 
@@ -133,17 +133,35 @@ function isDueWithinDays(
  * - "due_soon": vencimento no dia atual ou nos próximos dias
  */
 export async function fetchDashboardNotifications(
-	userId: string,
+	userIds: string[],
 	currentPeriod: string,
 ): Promise<DashboardNotificationsSnapshot> {
+	if (userIds.length === 0) {
+		return { notifications: [], totalCount: 0 };
+	}
+
 	const today = normalizeDate(new Date());
 	const DAYS_THRESHOLD = 5;
 
-	const adminPagadorId = await getAdminPagadorId(userId);
+	const adminPagadorId =
+		userIds.length === 1 ? await getAdminPagadorId(userIds[0]) : null;
+
+	const faturasUserIdCond =
+		userIds.length === 1
+			? eq(faturas.userId, userIds[0])
+			: inArray(faturas.userId, userIds);
+	const cartoesUserIdCond =
+		userIds.length === 1
+			? eq(cartoes.userId, userIds[0])
+			: inArray(cartoes.userId, userIds);
+	const lancamentosUserIdCond =
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds);
 
 	// Buscar faturas pendentes de períodos anteriores
 	// Apenas faturas com registro na tabela (períodos antigos devem ter sido finalizados)
-	const overdueInvoices = await db
+	const overdueInvoices = await dbRead
 		.select({
 			invoiceId: faturas.id,
 			cardId: cartoes.id,
@@ -165,7 +183,7 @@ export async function fetchDashboardNotifications(
 		.innerJoin(cartoes, eq(faturas.cartaoId, cartoes.id))
 		.where(
 			and(
-				eq(faturas.userId, userId),
+				faturasUserIdCond,
 				eq(faturas.paymentStatus, INVOICE_PAYMENT_STATUS.PENDING),
 				lt(faturas.period, currentPeriod),
 			),
@@ -173,7 +191,7 @@ export async function fetchDashboardNotifications(
 
 	// Buscar faturas do período atual
 	// Usa LEFT JOIN para incluir cartões com lançamentos mesmo sem registro em faturas
-	const currentInvoices = await db
+	const currentInvoices = await dbRead
 		.select({
 			invoiceId: faturas.id,
 			cardId: cartoes.id,
@@ -191,7 +209,7 @@ export async function fetchDashboardNotifications(
 			faturas,
 			and(
 				eq(faturas.cartaoId, cartoes.id),
-				eq(faturas.userId, userId),
+				faturasUserIdCond,
 				eq(faturas.period, currentPeriod),
 			),
 		)
@@ -199,11 +217,11 @@ export async function fetchDashboardNotifications(
 			lancamentos,
 			and(
 				eq(lancamentos.cartaoId, cartoes.id),
-				eq(lancamentos.userId, userId),
+				lancamentosUserIdCond,
 				eq(lancamentos.period, currentPeriod),
 			),
 		)
-		.where(eq(cartoes.userId, userId))
+		.where(cartoesUserIdCond)
 		.groupBy(
 			faturas.id,
 			cartoes.id,
@@ -215,7 +233,7 @@ export async function fetchDashboardNotifications(
 
 	// Buscar boletos não pagos (usando pagadorId direto ao invés de JOIN)
 	const boletosConditions = [
-		eq(lancamentos.userId, userId),
+		lancamentosUserIdCond,
 		eq(lancamentos.paymentMethod, PAYMENT_METHOD_BOLETO),
 		eq(lancamentos.isSettled, false),
 	];
@@ -224,7 +242,7 @@ export async function fetchDashboardNotifications(
 		boletosConditions.push(eq(lancamentos.pagadorId, adminPagadorId));
 	}
 
-	const boletosRows = await db
+	const boletosRows = await dbRead
 		.select({
 			id: lancamentos.id,
 			name: lancamentos.name,

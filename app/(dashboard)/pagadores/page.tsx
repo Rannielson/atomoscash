@@ -1,11 +1,14 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { eq } from "drizzle-orm";
-import { PagadoresPage } from "@/components/pagadores/pagadores-page";
+import { PagadoresUnifiedPage } from "@/components/pagadores/pagadores-unified-page";
 import { user } from "@/db/schema";
+import { canUserAccessRoute, getCurrentCompany, getDataScope } from "@/lib/auth/company";
 import { getUserId } from "@/lib/auth/server";
+import { canManageUsers } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
 import { fetchPagadoresWithAccess } from "@/lib/pagadores/access";
+import { redirect } from "next/navigation";
 import type { PagadorStatus } from "@/lib/pagadores/constants";
 import {
 	DEFAULT_PAGADOR_AVATAR,
@@ -46,9 +49,16 @@ const resolveStatus = (status: string | null): PagadorStatus => {
 
 export default async function Page() {
 	const userId = await getUserId();
+	const companyContext = await getCurrentCompany(userId);
+	const scope = await getDataScope(userId);
+	if (!canUserAccessRoute(scope.role, "/pagadores")) {
+		redirect(scope.role === "registration_only" ? "/lancamentos" : "/dashboard");
+	}
+	const showManageUsers =
+		!!companyContext && canManageUsers(companyContext.role);
 
 	const [pagadorRows, localAvatarOptions, userData] = await Promise.all([
-		fetchPagadoresWithAccess(userId),
+		fetchPagadoresWithAccess(scope.userIds, userId),
 		loadAvatarOptions(),
 		db.query.user.findFirst({
 			columns: { image: true },
@@ -93,7 +103,11 @@ export default async function Page() {
 
 	return (
 		<main className="flex flex-col items-start gap-6">
-			<PagadoresPage pagadores={pagadoresData} avatarOptions={avatarOptions} />
+			<PagadoresUnifiedPage
+				pagadores={pagadoresData}
+				avatarOptions={avatarOptions}
+				showManageUsers={showManageUsers}
+			/>
 		</main>
 	);
 }

@@ -15,6 +15,11 @@ import { useRouter } from "next/navigation";
 import { type ReactNode, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { sendPagadorSummaryAction } from "@/app/(dashboard)/pagadores/[pagadorId]/actions";
+import { updateCompanyUserRole } from "@/lib/actions/company-users";
+import {
+	COMPANY_USER_ROLE_LABEL,
+	type CompanyUserRole,
+} from "@/lib/auth/constants";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,6 +31,13 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import { PAGADOR_ROLE_ADMIN } from "@/lib/pagadores/constants";
 import { getAvatarSrc } from "@/lib/pagadores/utils";
 import { cn } from "@/lib/utils/ui";
@@ -38,6 +50,9 @@ type PagadorInfo = {
 	status: string;
 	note: string | null;
 	role: string | null;
+	companyUserRole?: string | null;
+	canChangeRole?: boolean;
+	userId?: string;
 	isAutoSend: boolean;
 	createdAt: string;
 	lastMailAt: string | null;
@@ -78,10 +93,36 @@ export function PagadorInfoCard({
 	const router = useRouter();
 	const [isSending, startTransition] = useTransition();
 	const [confirmOpen, setConfirmOpen] = useState(false);
+	const [roleUpdating, setRoleUpdating] = useState(false);
 
 	const avatarSrc = getAvatarSrc(pagador.avatarUrl);
 	const createdAtLabel = formatDate(pagador.createdAt);
 	const isAdmin = pagador.role === PAGADOR_ROLE_ADMIN;
+	const displayRoleLabel =
+		pagador.companyUserRole != null
+			? COMPANY_USER_ROLE_LABEL[pagador.companyUserRole as CompanyUserRole] ??
+				pagador.companyUserRole
+			: resolveRoleLabel(pagador.role);
+
+	const handleRoleChange = async (newRole: string) => {
+		if (!pagador.userId || !pagador.canChangeRole) return;
+		setRoleUpdating(true);
+		try {
+			const result = await updateCompanyUserRole(pagador.userId, {
+				role: newRole as CompanyUserRole,
+			});
+			if (result.success) {
+				toast.success("Papel alterado com sucesso");
+				router.refresh();
+			} else {
+				toast.error(result.error);
+			}
+		} catch {
+			toast.error("Erro ao alterar papel");
+		} finally {
+			setRoleUpdating(false);
+		}
+	};
 
 	const lastMailLabel = useMemo(() => {
 		if (!pagador.lastMailAt) {
@@ -233,10 +274,34 @@ export function PagadorInfoCard({
 				<InfoItem
 					label="Papel"
 					value={
-						<span className="inline-flex items-center gap-2">
-							<RiUser3Line className="size-4 text-muted-foreground" />
-							{resolveRoleLabel(pagador.role)}
-						</span>
+						pagador.canChangeRole && pagador.companyUserRole != null ? (
+							<span className="inline-flex items-center gap-2">
+								<RiUser3Line className="size-4 text-muted-foreground shrink-0" />
+								<Select
+									value={pagador.companyUserRole}
+									onValueChange={handleRoleChange}
+									disabled={roleUpdating}
+								>
+									<SelectTrigger className="w-[200px] h-9">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{(Object.keys(COMPANY_USER_ROLE_LABEL) as CompanyUserRole[]).map(
+											(k) => (
+												<SelectItem key={k} value={k}>
+													{COMPANY_USER_ROLE_LABEL[k]}
+												</SelectItem>
+											),
+										)}
+									</SelectContent>
+								</Select>
+							</span>
+						) : (
+							<span className="inline-flex items-center gap-2">
+								<RiUser3Line className="size-4 text-muted-foreground" />
+								{displayRoleLabel}
+							</span>
+						)
 					}
 				/>
 				<InfoItem

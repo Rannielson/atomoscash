@@ -17,6 +17,8 @@ export function DashboardGrid({ data, period }: DashboardGridProps) {
 					subtitle={widget.subtitle}
 					icon={widget.icon}
 					action={widget.action}
+					detailContent={widget.detailContent?.({ data, period })}
+					disableDetailClick={false}
 				>
 					{widget.component({ data, period })}
 				</WidgetCard>

@@ -61,7 +61,7 @@ export function IncomeExpenseBalanceWidget({
 		<CardContent className="space-y-4 px-0">
 			<ChartContainer
 				config={chartConfig}
-				className="h-[270px] w-full aspect-auto"
+				className="h-[270px] min-h-[200px] min-w-[200px] w-full aspect-auto"
 			>
 				<BarChart
 					data={chartData}

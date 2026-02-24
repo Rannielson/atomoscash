@@ -1,8 +1,8 @@
-import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { lancamentos, pagadores } from "@/db/schema";
 import { ACCOUNT_AUTO_INVOICE_NOTE_PREFIX } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { PAGADOR_ROLE_ADMIN } from "@/lib/pagadores/constants";
 
 export type DashboardPagador = {
@@ -20,10 +20,19 @@ export type DashboardPagadoresSnapshot = {
 };
 
 export async function fetchDashboardPagadores(
-	userId: string,
+	userIds: string[],
 	period: string,
 ): Promise<DashboardPagadoresSnapshot> {
-	const rows = await db
+	if (userIds.length === 0) {
+		return { pagadores: [], totalExpenses: 0 };
+	}
+
+	const userIdCondition =
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds);
+
+	const rows = await dbRead
 		.select({
 			id: pagadores.id,
 			name: pagadores.name,
@@ -36,7 +45,7 @@ export async function fetchDashboardPagadores(
 		.innerJoin(pagadores, eq(lancamentos.pagadorId, pagadores.id))
 		.where(
 			and(
-				eq(lancamentos.userId, userId),
+				userIdCondition,
 				eq(lancamentos.period, period),
 				eq(lancamentos.transactionType, "Despesa"),
 				or(

@@ -3,6 +3,7 @@ import {
 	eq,
 	gte,
 	ilike,
+	inArray,
 	isNull,
 	lte,
 	not,
@@ -118,13 +119,16 @@ const excludeAutoInvoiceEntries = () =>
 	);
 
 type BaseFilters = {
-	userId: string;
+	userIds: string[];
 	pagadorId: string;
 	period: string;
 };
 
+const userIdCond = (userIds: string[]) =>
+	userIds.length === 1 ? eq(lancamentos.userId, userIds[0]) : inArray(lancamentos.userId, userIds);
+
 export async function fetchPagadorMonthlyBreakdown({
-	userId,
+	userIds,
 	pagadorId,
 	period,
 }: BaseFilters): Promise<PagadorMonthlyBreakdown> {
@@ -137,7 +141,7 @@ export async function fetchPagadorMonthlyBreakdown({
 		.from(lancamentos)
 		.where(
 			and(
-				eq(lancamentos.userId, userId),
+				userIdCond(userIds),
 				eq(lancamentos.pagadorId, pagadorId),
 				eq(lancamentos.period, period),
 				excludeAutoInvoiceEntries(),
@@ -177,7 +181,7 @@ export async function fetchPagadorMonthlyBreakdown({
 }
 
 export async function fetchPagadorHistory({
-	userId,
+	userIds,
 	pagadorId,
 	period,
 	months = 6,
@@ -195,7 +199,7 @@ export async function fetchPagadorHistory({
 		.from(lancamentos)
 		.where(
 			and(
-				eq(lancamentos.userId, userId),
+				userIdCond(userIds),
 				eq(lancamentos.pagadorId, pagadorId),
 				gte(lancamentos.period, start),
 				lte(lancamentos.period, end),
@@ -235,7 +239,7 @@ export async function fetchPagadorHistory({
 }
 
 export async function fetchPagadorCardUsage({
-	userId,
+	userIds,
 	pagadorId,
 	period,
 }: BaseFilters): Promise<PagadorCardUsageItem[]> {
@@ -250,7 +254,7 @@ export async function fetchPagadorCardUsage({
 		.innerJoin(cartoes, eq(lancamentos.cartaoId, cartoes.id))
 		.where(
 			and(
-				eq(lancamentos.userId, userId),
+				userIdCond(userIds),
 				eq(lancamentos.pagadorId, pagadorId),
 				eq(lancamentos.period, period),
 				eq(lancamentos.paymentMethod, PAYMENT_METHOD_CARD),
@@ -276,7 +280,7 @@ export async function fetchPagadorCardUsage({
 }
 
 export async function fetchPagadorBoletoStats({
-	userId,
+	userIds,
 	pagadorId,
 	period,
 }: BaseFilters): Promise<PagadorBoletoStats> {
@@ -289,7 +293,7 @@ export async function fetchPagadorBoletoStats({
 		.from(lancamentos)
 		.where(
 			and(
-				eq(lancamentos.userId, userId),
+				userIdCond(userIds),
 				eq(lancamentos.pagadorId, pagadorId),
 				eq(lancamentos.period, period),
 				eq(lancamentos.paymentMethod, PAYMENT_METHOD_BOLETO),

@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { categorias, lancamentos, orcamentos } from "@/db/schema";
 import { ACCOUNT_AUTO_INVOICE_NOTE_PREFIX } from "@/lib/accounts/constants";
 import { toNumber } from "@/lib/dashboard/common";
-import { db } from "@/lib/db";
+import { dbRead } from "@/lib/db";
 import { getAdminPagadorId } from "@/lib/pagadores/get-admin-id";
 import { calculatePercentageChange } from "@/lib/utils/math";
 import { getPreviousPeriod } from "@/lib/utils/period";
@@ -26,19 +26,34 @@ export type ExpensesByCategoryData = {
 };
 
 export async function fetchExpensesByCategory(
-	userId: string,
+	userIds: string[],
 	period: string,
 ): Promise<ExpensesByCategoryData> {
-	const previousPeriod = getPreviousPeriod(period);
-
-	const adminPagadorId = await getAdminPagadorId(userId);
-	if (!adminPagadorId) {
+	if (userIds.length === 0) {
 		return { categories: [], currentTotal: 0, previousTotal: 0 };
 	}
 
+	const previousPeriod = getPreviousPeriod(period);
+
+	const adminPagadorId =
+		userIds.length === 1 ? await getAdminPagadorId(userIds[0]) : null;
+
+	if (userIds.length === 1 && !adminPagadorId) {
+		return { categories: [], currentTotal: 0, previousTotal: 0 };
+	}
+
+	const lancamentosUserIdCond =
+		userIds.length === 1
+			? eq(lancamentos.userId, userIds[0])
+			: inArray(lancamentos.userId, userIds);
+	const orcamentosUserIdCond =
+		userIds.length === 1
+			? eq(orcamentos.userId, userIds[0])
+			: inArray(orcamentos.userId, userIds);
+
 	// Single query: GROUP BY categoriaId + period for both current and previous periods
 	const [rows, budgetRows] = await Promise.all([
-		db
+		dbRead
 			.select({
 				categoryId: categorias.id,
 				categoryName: categorias.name,
@@ -50,8 +65,8 @@ export async function fetchExpensesByCategory(
 			.innerJoin(categorias, eq(lancamentos.categoriaId, categorias.id))
 			.where(
 				and(
-					eq(lancamentos.userId, userId),
-					eq(lancamentos.pagadorId, adminPagadorId),
+					lancamentosUserIdCond,
+					...(adminPagadorId ? [eq(lancamentos.pagadorId, adminPagadorId)] : []),
 					inArray(lancamentos.period, [period, previousPeriod]),
 					eq(lancamentos.transactionType, "Despesa"),
 					eq(categorias.type, "despesa"),
@@ -67,13 +82,13 @@ export async function fetchExpensesByCategory(
 				categorias.icon,
 				lancamentos.period,
 			),
-		db
+		dbRead
 			.select({
 				categoriaId: orcamentos.categoriaId,
 				amount: orcamentos.amount,
 			})
 			.from(orcamentos)
-			.where(and(eq(orcamentos.userId, userId), eq(orcamentos.period, period))),
+			.where(and(orcamentosUserIdCond, eq(orcamentos.period, period))),
 	]);
 
 	// Build budget lookup

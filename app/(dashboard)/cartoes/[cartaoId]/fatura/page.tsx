@@ -8,6 +8,11 @@ import { LancamentosPage as LancamentosSection } from "@/components/lancamentos/
 import MonthNavigation from "@/components/month-picker/month-navigation";
 import { Button } from "@/components/ui/button";
 import type { Conta } from "@/db/schema";
+import {
+	chartOfAccountsTreeToSluggedFilters,
+	getChartOfAccountsTree,
+} from "@/lib/api/chart-of-accounts";
+import { getCurrentCompany, getDataScope } from "@/lib/auth/company";
 import { getUserId } from "@/lib/auth/server";
 import {
 	buildLancamentoWhere,
@@ -51,18 +56,36 @@ export default async function Page({ params, searchParams }: PageProps) {
 		notFound();
 	}
 
+	const scope = await getDataScope(userId);
+	const companyContext = await getCurrentCompany(userId);
+	const companyId = companyContext?.company.id ?? null;
+
+	let chartOfAccountsTree: Awaited<ReturnType<typeof getChartOfAccountsTree>> = [];
+	let chartOfAccountFiltersRaw: { id: string; label: string; slug: string; type: string | null }[] = [];
+	if (companyId) {
+		try {
+			chartOfAccountsTree = await getChartOfAccountsTree(companyId);
+			chartOfAccountFiltersRaw = chartOfAccountsTreeToSluggedFilters(chartOfAccountsTree);
+		} catch {
+			// API indisponível
+		}
+	}
+
 	const [filterSources, logoOptions, invoiceData, estabelecimentos] =
 		await Promise.all([
-			fetchLancamentoFilterSources(userId),
+			fetchLancamentoFilterSources(scope.userIds),
 			loadLogoOptions(),
 			fetchInvoiceData(userId, cartaoId, selectedPeriod),
 			getRecentEstablishmentsAction(),
 		]);
-	const sluggedFilters = buildSluggedFilters(filterSources);
+	const sluggedFilters = buildSluggedFilters({
+		...filterSources,
+		chartOfAccountFiltersRaw,
+	});
 	const slugMaps = buildSlugMaps(sluggedFilters);
 
 	const filters = buildLancamentoWhere({
-		userId,
+		userIds: scope.userIds,
 		period: selectedPeriod,
 		filters: searchFilters,
 		slugMaps,
@@ -79,9 +102,9 @@ export default async function Page({ params, searchParams }: PageProps) {
 		defaultPagadorId,
 		contaOptions,
 		cartaoOptions,
-		categoriaOptions,
+		chartOfAccountOptions,
 		pagadorFilterOptions,
-		categoriaFilterOptions,
+		chartOfAccountFilterOptions,
 		contaCartaoFilterOptions,
 	} = buildOptionSets({
 		...sluggedFilters,
@@ -175,9 +198,10 @@ export default async function Page({ params, searchParams }: PageProps) {
 					defaultPagadorId={defaultPagadorId}
 					contaOptions={contaOptions}
 					cartaoOptions={cartaoOptions}
-					categoriaOptions={categoriaOptions}
+					chartOfAccountOptions={chartOfAccountOptions}
+					chartOfAccountsTree={chartOfAccountsTree}
 					pagadorFilterOptions={pagadorFilterOptions}
-					categoriaFilterOptions={categoriaFilterOptions}
+					chartOfAccountFilterOptions={chartOfAccountFilterOptions}
 					contaCartaoFilterOptions={contaCartaoFilterOptions}
 					selectedPeriod={selectedPeriod}
 					estabelecimentos={estabelecimentos}
